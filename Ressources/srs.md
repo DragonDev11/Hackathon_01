@@ -1091,3 +1091,7 @@ Official academic calculations must always be deterministic, reproducible, and t
 The proposed architecture uses React, FastAPI, and PostgreSQL in a modular monolithic design, with OpenPyXL for Excel processing and an optional external AI integration.
 
 The final objective is to deliver a functional, maintainable, privacy-conscious application that addresses a real need in the Moroccan education system.
+
+# Note:
+`ListEleve_20240408.xlsx` is the file imported from Massar that would be parsed using the parser.py and integrated to the database \
+`export_notesCC_3APIC-1_0033.xlsx` is how the exported excel documents should look like
