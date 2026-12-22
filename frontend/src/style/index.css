@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@theme {
+  --color-dark-surface-container-lowest: #0b1411;
+  --color-dark-surface-container: #15211c;
+  --color-dark-surface-container-low: #101a16;
+  --color-dark-on-surface: #e5eee9;
+  --color-dark-on-surface-variant: #b2c2b9;
+  --color-dark-secondary-container: #20372d;
+  --color-dark-on-secondary-container: #c7e8d5;
+  --color-dark-outline-variant: #394b42;
+  --color-dark-primary: #68dba9;
+
+  --color-light-surface: #fbfdfb;
+  --color-light-surface-container-low: #f0f4f1;
+  --color-light-on-surface: #18211c;
+  --color-light-on-surface-variant: #53645a;
+  --color-light-outline: #7a8980;
+  --color-light-outline-variant: #c5d0c9;
+  --color-light-primary: #08784f;
+  --color-light-on-primary: #ffffff;
+  --color-light-primary-container: #d0f2df;
+  --color-light-error: #ba1a1a;
+  --color-light-error-container: #ffdad6;
+  --color-light-on-error-container: #410002;
+
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-headline: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-label: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --text-display-lg-mobile: 2.5rem;
+  --text-display-lg: 3.5rem;
+  --text-headline-lg: 2rem;
+  --text-title-lg: 1.25rem;
+  --text-title-md: 1.125rem;
+  --text-body-lg: 1.125rem;
+  --text-body-md: 1rem;
+  --text-body-sm: 0.875rem;
+  --text-label-lg: 1rem;
+  --text-label-md: 0.875rem;
+  --text-label-sm: 0.75rem;
+  --text-mono-sm: 0.75rem;
+
+  --spacing-page-margin: 1.25rem;
+  --spacing-section: 4rem;
+  --spacing-gutter-xs: 0.5rem;
+  --spacing-gutter-sm: 0.75rem;
+  --spacing-gutter-md: 1rem;
+  --spacing-gutter-lg: 1.5rem;
+  --spacing-gutter-xl: 2rem;
+
+  --transition-duration-state-change: 200ms;
+  --ease-state-change: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+.bg-geometric-grid {
+  background-image:
+    linear-gradient(to right, rgba(236, 242, 236, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(236, 242, 236, 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.bg-emerald-ambient {
+  background:
+    radial-gradient(640px circle at 22% 28%, rgba(104, 219, 169, 0.14), transparent 60%),
+    radial-gradient(520px circle at 78% 72%, rgba(0, 133, 93, 0.16), transparent 65%);
+}
