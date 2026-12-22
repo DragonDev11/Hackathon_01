@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marks Entry — Student Management System</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!SMS.auth.require()) throw new Error("Not authenticated");
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedClassId = params.get("classId");
+    const cls = SMS.mock.classes.find(c => c.id === requestedClassId) || SMS.mock.classes[0];
+
+    SMS.renderShell({
+      activeHref: "marks-entry.html",
+      title: "Marks Entry",
+      subtitle: `Enter assessment marks for ${cls.name}`,
+      breadcrumbs: [
+        { label: "My Classes", href: "classes.html" },
+        { label: cls.name, href: `class-details.html?id=${encodeURIComponent(cls.id)}` },
+        { label: "Marks Entry" }
+      ],
+      contextHtml: `<span>Class <strong>${SMS.escape(cls.name)}</strong></span>`
+    });
+
+    /* ---------- State ---------- */
+    const state = {
+      classId: cls.id,
+      subjectId: SMS.mock.subjects[0].id,      // Mathématiques (demo: one shared marks catalog)
+      examId: SMS.mock.exams[0].id,            // Examen 1 (SEM-1)
+      dirty: false,
+      draft: {}                                 // studentId -> { official, integrated, iatRaw }
+    };
+
+    const root = document.getElementById("page-root");
+
+    root.innerHTML = `
+      <!-- Selection controls -->
+      <section class="card card-pad toolbar" aria-label="Selection">
+        <div class="toolbar-row">
+          <div class="toolbar-field">
+            <label class="toolbar-label" for="sel-class">Class</label>
+            <select class="select" id="sel-class">
+              ${SMS.mock.classes.map(c => `<option value="${c.id}" ${c.id === state.classId ? "selected" : ""}>${SMS.escape(c.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="toolbar-field">
+            <label class="toolbar-label" for="sel-subject">Subject</label>
+            <select class="select" id="sel-subject">
+              ${SMS.mock.subjects.map(s => `<option value="${s.id}" ${s.id === state.subjectId ? "selected" : ""}>${SMS.escape(s.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="toolbar-field">
+            <label class="toolbar-label" for="sel-exam">Assessment</label>
+            <select class="select" id="sel-exam">
+              ${SMS.mock.exams.map(e => {
+                const sem = SMS.mock.semesters.find(s => s.id === e.semesterId);
+                return `<option value="${e.id}" ${e.id === state.examId ? "selected" : ""}>${SMS.escape(e.name)} — ${SMS.escape(sem ? sem.name : e.semesterId)}</option>`;
+              }).join("")}
+            </select>
+          </div>
+          <div class="toolbar-field toolbar-actions">
+            <button class="btn btn-primary" id="save-btn" disabled>Save changes</button>
+          </div>
+        </div>
+        <p class="toolbar-note">
+          <span class="badge badge-info">Demo</span>
+          Marks are in-memory only. Values are validated on the client; in production the
+          FastAPI backend re-validates and recalculates official results.
+        </p>
+      </section>
+
+      <!-- Grading preview explanation -->
+      <section class="card card-pad grading-info" aria-label="Grading rules">
+        <h2 class="section-title">Grading rules (SRS §3.5)</h2>
+        <div class="formula-grid">
+          <div><code>ET = (OE + IE) / 2</code><span>Exam total, 0–20</span></div>
+          <div><code>P = clamp(5 × score ÷ max, 0, 5)</code><span>Participation normalized</span></div>
+          <div><code>B/A/N = max(5 − 5 × score ÷ max, 0)</code><span>Inverted categories</span></div>
+          <div><code>IAT = P + B + A + N</code><span>0–20</span></div>
+          <div><code>GPA = (2×IAT + ΣET) ÷ (n + 1)</code><span>Semester GPA</span></div>
+        </div>
+      </section>
+
+      <!-- Gradebook -->
+      <section id="gradebook" aria-label="Gradebook"></section>
+
+      <!-- IAT raw scores (collapsible) -->
+      <section class="mt-5" id="iat-section" aria-label="Integrated activities">
+        <details class="card card-pad">
+          <summary class="summary-head">
+            <span class="section-title mb-0">Integrated Activities raw scores (IAT inputs)</span>
+            <span class="badge badge-neutral">Editable</span>
+          </summary>
+          <p class="text-muted mt-3">
+            Raw scores used to compute P, B, A, and N per student. Normalization
+            uses the maximum score per category across active students in this class.
+          </p>
+          <div id="iat-table"></div>
+        </details>
+      </section>
+    `;
+
+    /* ---------- Helpers ---------- */
+    function activeStudents() {
+      return SMS.mock.students
+        .filter(s => s.classId === state.classId && s.status === "active")
+        .slice()
+        .sort((a, b) => new Intl.Collator("fr", { sensitivity: "base" }).compare(a.fullName, b.fullName));
+    }
+
+    function initDraft() {
+      state.draft = {};
+      activeStudents().forEach((s) => {
+        const m = SMS.mock.marks[s.id];
+        const ex = m && m.exams ? m.exams[state.examId] : null;
+        const iat = m && m.iatRaw ? m.iatRaw : { participation: 0, behavior: 0, absence: 0, notebook: 0 };
+        state.draft[s.id] = {
+          official: ex ? ex.official : "",
+          integrated: ex ? ex.integrated : "",
+          iatRaw: { ...iat }
+        };
+      });
+      state.dirty = false;
+      updateSaveButton();
+    }
+
+    function updateSaveButton() {
+      const btn = document.getElementById("save-btn");
+      if (btn) btn.disabled = !state.dirty;
+    }
+
+    function validateMarkValue(raw) {
+      if (raw === "" || raw === null || raw === undefined) return { valid: true, value: null };
+      const n = Number(raw);
+      if (Number.isNaN(n)) return { valid: false, error: "Not a number" };
+      if (n < 0 || n > 20) return { valid: false, error: "Must be between 0 and 20" };
+      return { valid: true, value: n };
+    }
+
+    function validateIatValue(raw) {
+      if (raw === "" || raw === null || raw === undefined) return { valid: true, value: 0 };
+      const n = Number(raw);
+      if (Number.isNaN(n)) return { valid: false, error: "Not a number" };
+      if (n < 0) return { valid: false, error: "Cannot be negative" };
+      if (n > 20) return { valid: false, error: "Must be ≤ 20" };
+      return { valid: true, value: n };
+    }
+
+    // Compute live class maxima from the draft IAT raw scores
+    function draftClassMax() {
+      const max = { participation: 0, behavior: 0, absence: 0, notebook: 0 };
+      Object.values(state.draft).forEach((d) => {
+        Object.keys(max).forEach((k) => {
+          max[k] = Math.max(max[k], Number(d.iatRaw[k]) || 0);
+        });
+      });
+      return max;
+    }
+
+    // Compute live ET/IAT/GPA preview for one student using draft values
+    function computePreview(studentId, classMax) {
+      const d = state.draft[studentId];
+      const oe = Number(d.official);
+      const ie = Number(d.integrated);
+      const hasExam = d.official !== "" && d.integrated !== "" &&
+                      !Number.isNaN(oe) && !Number.isNaN(ie);
+      const et = hasExam ? SMS.grading.examTotal(oe, ie) : null;
+      const iat = SMS.grading.iat(
+        { participation: Number(d.iatRaw.participation) || 0,
+          behavior: Number(d.iatRaw.behavior) || 0,
+          absence: Number(d.iatRaw.absence) || 0,
+          notebook: Number(d.iatRaw.notebook) || 0 },
+        classMax
+      );
+
+      // GPA preview: only include this exam if it is in the same semester as the selected exam,
+      // plus any other SEM-1 exams with marks present in mock (or draft for this exam).
+      const selectedExam = SMS.mock.exams.find(e => e.id === state.examId);
+      const sameSemExams = SMS.mock.exams
+        .filter(e => e.semesterId === selectedExam.semesterId)
+        .map(e => e.id);
+
+      const examTotals = [];
+      sameSemExams.forEach((exId) => {
+        if (exId === state.examId) {
+          if (et != null) examTotals.push(et);
+        } else {
+          const m = SMS.mock.marks[studentId];
+          if (m && m.exams && m.exams[exId]) {
+            examTotals.push(SMS.grading.examTotal(m.exams[exId].official, m.exams[exId].integrated));
+          }
+        }
+      });
+      const gpa = examTotals.length ? SMS.grading.gpa(iat.total, examTotals) : null;
+      return { et, iat, gpa, hasExam };
+    }
+
+    /* ---------- Gradebook render ---------- */
+    function renderGradebook() {
+      const students = activeStudents();
+      const el = document.getElementById("gradebook");
+
+      if (!students.length) {
+        el.innerHTML = `
+          <div class="card empty-state">
+            <div class="icon">✎</div>
+            <h3>No active students in this class</h3>
+            <p class="text-muted">Import students or add them manually before entering marks.</p>
+            <a class="btn btn-primary btn-sm" href="students.html?classId=${encodeURIComponent(state.classId)}">Manage students</a>
+          </div>`;
+        return;
+      }
+
+      const classMax = draftClassMax();
+
+      el.innerHTML = `
+        <div class="card">
+          <table class="table gradebook-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th class="num">Massar</th>
+                <th class="num">Official (OE)</th>
+                <th class="num">Integrated (IE)</th>
+                <th class="num" title="Exam total = (OE + IE) / 2">ET</th>
+                <th class="num" title="Integrated Activities Total">IAT</th>
+                <th class="num" title="Semester GPA">GPA</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${students.map((s) => {
+                const d = state.draft[s.id];
+                const p = computePreview(s.id, classMax);
+                const etDisplay = p.et != null ? p.et.toFixed(2) : "—";
+                const gpaDisplay = p.gpa != null ? p.gpa.toFixed(2) : "—";
+                const statusBadge = p.hasExam
+                  ? `<span class="badge badge-success">OK</span>`
+                  : `<span class="badge badge-neutral">Missing</span>`;
+                return `
+                  <tr data-student="${s.id}">
+                    <td><strong>${SMS.escape(s.fullName)}</strong></td>
+                    <td class="num mono">${SMS.escape(s.massar || "—")}</td>
+                    <td class="num">
+                      <input class="input mark-input" type="number" step="0.01" min="0" max="20"
+                             data-field="official" data-student="${s.id}"
+                             value="${d.official === "" ? "" : d.official}"
+                             placeholder="0–20" />
+                      <div class="field-error" data-error-for="official-${s.id}"></div>
+                    </td>
+                    <td class="num">
+                      <input class="input mark-input" type="number" step="0.01" min="0" max="20"
+                             data-field="integrated" data-student="${s.id}"
+                             value="${d.integrated === "" ? "" : d.integrated}"
+                             placeholder="0–20" />
+                      <div class="field-error" data-error-for="integrated-${s.id}"></div>
+                    </td>
+                    <td class="num mono" data-cell="et-${s.id}">${etDisplay}</td>
+                    <td class="num mono" data-cell="iat-${s.id}">${p.iat.total.toFixed(2)}</td>
+                    <td class="num mono" data-cell="gpa-${s.id}">${gpaDisplay}</td>
+                    <td data-cell="status-${s.id}">${statusBadge}</td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>`;
+
+      // Wire inputs
+      el.querySelectorAll(".mark-input").forEach((inp) => {
+        inp.addEventListener("input", () => {
+          const sid = inp.dataset.student;
+          const field = inp.dataset.field;
+          const v = validateMarkValue(inp.value);
+          const errEl = el.querySelector(`[data-error-for="${field}-${sid}"]`);
+          if (!v.valid) {
+            inp.classList.add("error");
+            errEl.textContent = v.error;
+            errEl.classList.add("visible");
+          } else {
+            inp.classList.remove("error");
+            errEl.classList.remove("visible");
+            state.draft[sid][field] = inp.value === "" ? "" : Number(inp.value);
+            state.dirty = true;
+            updateSaveButton();
+            refreshPreview(sid);
+          }
+        });
+      });
+    }
+
+    function refreshPreview(studentId) {
+      const classMax = draftClassMax();
+      const p = computePreview(studentId, classMax);
+      const etEl = document.querySelector(`[data-cell="et-${studentId}"]`);
+      const iatEl = document.querySelector(`[data-cell="iat-${studentId}"]`);
+      const gpaEl = document.querySelector(`[data-cell="gpa-${studentId}"]`);
+      const stEl = document.querySelector(`[data-cell="status-${studentId}"]`);
+      if (etEl) etEl.textContent = p.et != null ? p.et.toFixed(2) : "—";
+      if (iatEl) iatEl.textContent = p.iat.total.toFixed(2);
+      if (gpaEl) gpaEl.textContent = p.gpa != null ? p.gpa.toFixed(2) : "—";
+      if (stEl) {
+        stEl.innerHTML = p.hasExam
+          ? `<span class="badge badge-success">OK</span>`
+          : `<span class="badge badge-neutral">Missing</span>`;
+      }
+      // IAT changes affect all rows' normalized values — re-render the numeric cells only
+      activeStudents().forEach((s) => {
+        if (s.id === studentId) return;
+        const pp = computePreview(s.id, classMax);
+        const iatCell = document.querySelector(`[data-cell="iat-${s.id}"]`);
+        const gpaCell = document.querySelector(`[data-cell="gpa-${s.id}"]`);
+        if (iatCell) iatCell.textContent = pp.iat.total.toFixed(2);
+        if (gpaCell) gpaCell.textContent = pp.gpa != null ? pp.gpa.toFixed(2) : "—";
+      });
+    }
+
+    /* ---------- IAT raw scores table ---------- */
+    function renderIatTable() {
+      const students = activeStudents();
+      const el = document.getElementById("iat-table");
+      if (!students.length) { el.innerHTML = ""; return; }
+
+      el.innerHTML = `
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th class="num">Participation</th>
+              <th class="num">Behavior</th>
+              <th class="num">Absence</th>
+              <th class="num">Notebook</th>
+              <th class="num">IAT</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${students.map((s) => {
+              const d = state.draft[s.id];
+              const classMax = draftClassMax();
+              const iat = SMS.grading.iat({
+                participation: Number(d.iatRaw.participation) || 0,
+                behavior: Number(d.iatRaw.behavior) || 0,
+                absence: Number(d.iatRaw.absence) || 0,
+                notebook: Number(d.iatRaw.notebook) || 0
+              }, classMax);
+              return `
+                <tr data-student="${s.id}">
+                  <td><strong>${SMS.escape(s.fullName)}</strong></td>
+                  ${["participation", "behavior", "absence", "notebook"].map((k) => `
+                    <td class="num">
+                      <input class="input mark-input iat-input" type="number" step="0.01" min="0" max="20"
+                             data-field="iat-${k}" data-student="${s.id}"
+                             value="${d.iatRaw[k]}" />
+                    </td>`).join("")}
+                  <td class="num mono" data-cell="iatrow-${s.id}">${iat.total.toFixed(2)}</td>
+                </tr>`;
+            }).join("")}
+          </tbody>
+        </table>`;
+
+      el.querySelectorAll(".iat-input").forEach((inp) => {
+        inp.addEventListener("input", () => {
+          const sid = inp.dataset.student;
+          const key = inp.dataset.field.replace("iat-", "");
+          const v = validateIatValue(inp.value);
+          if (v.valid) {
+            state.draft[sid].iatRaw[key] = v.value;
+            state.dirty = true;
+            updateSaveButton();
+            // Update IAT cell for this row and all dependent previews
+            const classMax = draftClassMax();
+            activeStudents().forEach((s) => {
+              const d = state.draft[s.id];
+              const iat = SMS.grading.iat({
+                participation: Number(d.iatRaw.participation) || 0,
+                behavior: Number(d.iatRaw.behavior) || 0,
+                absence: Number(d.iatRaw.absence) || 0,
+                notebook: Number(d.iatRaw.notebook) || 0
+              }, classMax);
+              const cell = document.querySelector(`[data-cell="iatrow-${s.id}"]`);
+              if (cell) cell.textContent = iat.total.toFixed(2);
+              refreshPreview(s.id);
+            });
+          }
+        });
+      });
+    }
+
+    /* ---------- Save ---------- */
+    document.getElementById("save-btn").onclick = () => {
+      const classMax = draftClassMax();
+      let invalidCount = 0;
+      let savedCount = 0;
+
+      activeStudents().forEach((s) => {
+        const d = state.draft[s.id];
+        const oeValid = validateMarkValue(d.official);
+        const ieValid = validateMarkValue(d.integrated);
+        const hasAny = d.official !== "" || d.integrated !== "";
+        const hasBoth = d.official !== "" && d.integrated !== "";
+
+        if (hasAny && (!oeValid.valid || !ieValid.valid || !hasBoth)) {
+          invalidCount++;
+          return;
+        }
+        if (!hasAny) {
+          // No marks entered — remove from mock (missing state)
+          if (SMS.mock.marks[s.id] && SMS.mock.marks[s.id].exams) {
+            delete SMS.mock.marks[s.id].exams[state.examId];
+          }
+          return;
+        }
+
+        // Save
+        if (!SMS.mock.marks[s.id]) SMS.mock.marks[s.id] = { exams: {}, iatRaw: {} };
+        if (!SMS.mock.marks[s.id].exams) SMS.mock.marks[s.id].exams = {};
+        SMS.mock.marks[s.id].exams[state.examId] = {
+          official: Number(d.official),
+          integrated: Number(d.integrated)
+        };
+        SMS.mock.marks[s.id].iatRaw = { ...d.iatRaw };
+        savedCount++;
+      });
+
+      state.dirty = false;
+      updateSaveButton();
+
+      if (invalidCount > 0) {
+        SMS.toast(`Saved valid entries. ${invalidCount} row${invalidCount === 1 ? "" : "s"} still have invalid or incomplete marks.`, "warning", 4000);
+      } else {
+        SMS.toast(`Marks saved for ${savedCount} student${savedCount === 1 ? "" : "s"}. Results recalculated.`, "success", 3000);
+      }
+      // Re-render to reflect saved state
+      renderGradebook();
+      renderIatTable();
+    };
+
+    /* ---------- Unsaved-changes guard ---------- */
+    window.addEventListener("beforeunload", (e) => {
+      if (state.dirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+
+    /* ---------- Selection changes ---------- */
+    document.getElementById("sel-class").addEventListener("change", (e) => {
+      if (state.dirty) {
+        if (!confirm("Discard unsaved changes and switch class?")) {
+          e.target.value = state.classId;
+          return;
+        }
+      }
+      window.location.href = `marks-entry.html?classId=${encodeURIComponent(e.target.value)}`;
+    });
+    document.getElementById("sel-subject").addEventListener("change", (e) => {
+      // Subject switch is a demo stub — marks share one catalog in mock
+      state.subjectId = e.target.value;
+      SMS.toast("Subject switched (demo: marks catalog is shared in mock data)", "info", 2500);
+    });
+    document.getElementById("sel-exam").addEventListener("change", (e) => {
+      if (state.dirty) {
+        if (!confirm("Discard unsaved changes and switch assessment?")) {
+          e.target.value = state.examId;
+          return;
+        }
+      }
+      state.examId = e.target.value;
+      initDraft();
+      renderGradebook();
+      renderIatTable();
+    });
+
+    /* ---------- Init ---------- */
+    initDraft();
+    renderGradebook();
+    renderIatTable();
+  </script>
+
+  <style>
+    .toolbar { margin-bottom: var(--space-4); }
+    .toolbar-row { display: flex; gap: var(--space-4); align-items: flex-end; flex-wrap: wrap; }
+    .toolbar-field { display: flex; flex-direction: column; gap: var(--space-1); }
+    .toolbar-actions { flex-shrink: 0; margin-inline-start: auto; }
+    .toolbar-label {
+      font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .toolbar-note {
+      margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--color-text-muted);
+      display: flex; align-items: center; gap: var(--space-2);
+    }
+    .grading-info { margin-bottom: var(--space-4); }
+    .section-title { font-size: var(--text-md); font-weight: 600; margin-bottom: var(--space-3); }
+    .formula-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: var(--space-3);
+    }
+    .formula-grid > div {
+      padding: var(--space-3); background: var(--color-bg); border-radius: var(--radius-md);
+    }
+    .formula-grid code {
+      display: block; font-family: var(--font-mono); font-size: var(--text-xs);
+      color: var(--color-primary-dark); margin-bottom: 2px;
+    }
+    .formula-grid span { font-size: var(--text-xs); color: var(--color-text-muted); }
+
+    .gradebook-table th { white-space: nowrap; }
+    .mark-input {
+      width: 88px; padding: 6px 8px; text-align: end;
+      font-variant-numeric: tabular-nums; font-family: var(--font-mono);
+      font-size: var(--text-sm);
+    }
+    .gradebook-table td.num { position: relative; }
+    .gradebook-table .field-error { position: absolute; top: 100%; inset-inline-end: 0; margin-top: 2px; white-space: nowrap; }
+    .mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+
+    .summary-head {
+      cursor: pointer; display: flex; align-items: center; gap: var(--space-3);
+      list-style: none;
+    }
+    .summary-head::-webkit-details-marker { display: none; }
+    .summary-head::before {
+      content: "▸"; color: var(--color-text-muted); font-size: 12px;
+      transition: transform 0.15s;
+    }
+    details[open] .summary-head::before { transform: rotate(90deg); }
+  </style>
+</body>
+</html>

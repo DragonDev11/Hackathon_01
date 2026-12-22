@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Import Validation — Student Management System</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!SMS.auth.require()) throw new Error("Not authenticated");
+
+    const params = new URLSearchParams(window.location.search);
+    const importId = params.get("id") || SMS.mock.importPreview.importId;
+    const imp = SMS.mock.importPreview;
+
+    SMS.renderShell({
+      activeHref: "import.html",
+      title: "Import Validation",
+      subtitle: "Review the parsed workbook and confirm which records to import",
+      breadcrumbs: [
+        { label: "Excel Import", href: "import.html" },
+        { label: `Import ${importId}` }
+      ],
+      contextHtml: `<span>Import <strong class="mono">${SMS.escape(importId)}</strong></span>`
+    });
+
+    /* ---------- Stashed filename/size from import.html (if any) ---------- */
+    let fileName = imp.fileName;
+    let fileSize = null;
+    try {
+      const stored = sessionStorage.getItem("sms_import_filename");
+      const storedSize = sessionStorage.getItem("sms_import_filesize");
+      if (stored) fileName = stored;
+      if (storedSize) fileSize = Number(storedSize);
+    } catch (e) {}
+
+    /* ---------- Derived counts (recompute from rows to stay honest) ---------- */
+    const counts = {
+      total: imp.rows.length,
+      valid: imp.rows.filter(r => r.status === "valid").length,
+      invalid: imp.rows.filter(r => r.status === "invalid").length,
+      duplicate: imp.rows.filter(r => r.status === "duplicate").length
+    };
+
+    /* ---------- State ---------- */
+    const state = {
+      policy: "partial", // "partial" (default, prototype) | "all-or-nothing"
+      excludedRows: new Set(), // rows the teacher chose to exclude even if valid
+      confirmed: false
+    };
+
+    const root = document.getElementById("page-root");
+
+    function badgeFor(status) {
+      const map = {
+        valid: { cls: "badge-success", label: "Valid" },
+        invalid: { cls: "badge-danger", label: "Invalid" },
+        duplicate: { cls: "badge-warning", label: "Duplicate" }
+      };
+      const b = map[status] || { cls: "badge-neutral", label: status };
+      return `<span class="badge ${b.cls}">${b.label}</span>`;
+    }
+
+    function formatSize(bytes) {
+      if (bytes == null) return "";
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    /* ---------- Render ---------- */
+    function render() {
+      if (state.confirmed) {
+        renderSuccess();
+        return;
+      }
+
+      const importableRows = imp.rows.filter(
+        r => r.status === "valid" && !state.excludedRows.has(r.row)
+      );
+      const skippedRows = imp.rows.length - importableRows.length;
+      const canConfirm = importableRows.length > 0;
+
+      root.innerHTML = `
+        <!-- File summary -->
+        <section class="card card-pad mb-4">
+          <div class="file-summary">
+            <div class="file-summary-icon">📄</div>
+            <div class="file-summary-info">
+              <div class="file-summary-name">${SMS.escape(fileName)}</div>
+              <div class="file-summary-meta">
+                Import ID <code>${SMS.escape(importId)}</code>
+                ${fileSize != null ? ` · ${formatSize(fileSize)}` : ""}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Summary counts -->
+        <section class="summary-grid mb-4">
+          <div class="card card-pad summary-cell">
+            <div class="summary-label">Rows detected</div>
+            <div class="summary-value">${counts.total}</div>
+          </div>
+          <div class="card card-pad summary-cell">
+            <div class="summary-label">Valid</div>
+            <div class="summary-value text-success">${counts.valid}</div>
+          </div>
+          <div class="card card-pad summary-cell">
+            <div class="summary-label">Invalid</div>
+            <div class="summary-value text-danger">${counts.invalid}</div>
+          </div>
+          <div class="card card-pad summary-cell">
+            <div class="summary-label">Duplicate</div>
+            <div class="summary-value text-warning">${counts.duplicate}</div>
+          </div>
+        </section>
+
+        <!-- Policy notice -->
+        <section class="card card-pad mb-4 policy-card">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="badge badge-info">Policy</span>
+            <strong>Partial import is enabled in this prototype</strong>
+          </div>
+          <p class="text-muted mb-0">
+            Valid rows will be imported; invalid and duplicate rows will be skipped.
+            Whether partial import is allowed at all is pending stakeholder confirmation
+            (see PG-11 decision).
+          </p>
+        </section>
+
+        <!-- Preview table -->
+        <section class="card mb-4">
+          <div class="card-header">
+            <h2 class="section-title mb-0">Preview</h2>
+            <p class="text-muted mb-0" style="font-size:var(--text-xs)">
+              Row numbers refer to the original workbook. You can exclude valid rows you do not
+              want to import.
+            </p>
+          </div>
+          <table class="table">
+            <thead>
+              <tr>
+                <th class="num" style="width:48px">Row</th>
+                <th>Massar</th>
+                <th>Full name</th>
+                <th>Status</th>
+                <th>Message</th>
+                <th class="num" style="width:90px">Include</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${imp.rows.map((r) => {
+                const isExcluded = state.excludedRows.has(r.row);
+                const includeDisabled = r.status !== "valid";
+                return `
+                  <tr class="${r.status === "invalid" ? "row-invalid" : r.status === "duplicate" ? "row-duplicate" : ""} ${isExcluded ? "row-excluded" : ""}">
+                    <td class="num mono">${r.row}</td>
+                    <td class="mono">${SMS.escape(r.massar || "—")}</td>
+                    <td>${SMS.escape(r.fullName || "—")}</td>
+                    <td>${badgeFor(r.status)}</td>
+                    <td class="text-muted">${SMS.escape(r.message || "")}</td>
+                    <td class="num">
+                      <input type="checkbox"
+                             class="include-check"
+                             data-row="${r.row}"
+                             ${includeDisabled ? "disabled" : ""}
+                             ${!includeDisabled && !isExcluded ? "checked" : ""} />
+                    </td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </section>
+
+        <!-- Confirmation summary -->
+        <section class="card card-pad confirm-card">
+          <h2 class="section-title">Confirmation</h2>
+          <p class="mb-3">
+            <strong>${importableRows.length}</strong> record${importableRows.length === 1 ? "" : "s"} will be imported.
+            <span class="text-muted">${skippedRows} will be skipped.</span>
+          </p>
+          <p class="text-muted" style="font-size:var(--text-xs)">
+            No records are saved until you confirm. Re-validation will run on the server at
+            confirmation time.
+          </p>
+          <div class="flex gap-3 mt-4">
+            <button class="btn btn-primary" id="confirm-btn" ${!canConfirm ? "disabled" : ""}>
+              Confirm import
+            </button>
+            <button class="btn btn-secondary" id="cancel-btn">Cancel</button>
+          </div>
+        </section>
+      `;
+
+      /* ---------- Wire include checkboxes ---------- */
+      root.querySelectorAll(".include-check:not(:disabled)").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const row = Number(cb.dataset.row);
+          if (cb.checked) state.excludedRows.delete(row);
+          else state.excludedRows.add(row);
+          render();
+        });
+      });
+
+      /* ---------- Wire actions ---------- */
+      const confirmBtn = document.getElementById("confirm-btn");
+      if (confirmBtn) confirmBtn.onclick = handleConfirm;
+      const cancelBtn = document.getElementById("cancel-btn");
+      if (cancelBtn) cancelBtn.onclick = handleCancel;
+    }
+
+    /* ---------- Confirm flow ---------- */
+    async function handleConfirm() {
+      const importableRows = imp.rows.filter(
+        r => r.status === "valid" && !state.excludedRows.has(r.row)
+      );
+      const ok = await SMS.confirm({
+        title: "Confirm import?",
+        message: `${importableRows.length} valid student record${importableRows.length === 1 ? "" : "s"} will be saved to class ${SMS.mock.classes[0].name}. Invalid and duplicate rows will be skipped. This action cannot be undone.`,
+        confirmLabel: "Import"
+      });
+      if (!ok) return;
+
+      // Simulate backend transaction + re-validation
+      const confirmBtn = document.getElementById("confirm-btn");
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = "Importing…";
+      }
+
+      setTimeout(() => {
+        // Persist valid rows into mock data
+        const targetClass = SMS.mock.classes[0];
+        let inserted = 0;
+        importableRows.forEach((r) => {
+          // Idempotency check — don't insert if massar already exists in class
+          const exists = SMS.mock.students.some(
+            s => s.classId === targetClass.id && s.massar && s.massar === r.massar
+          );
+          if (exists) return;
+          const parts = (r.fullName || "").trim().split(/\s+/);
+          const lastName = parts.length > 1 ? parts.pop() : parts[0] || "";
+          const firstName = parts.join(" ") || "";
+          const nextNum = String(
+            Math.max(0, ...SMS.mock.students.map(s => parseInt((s.id || "").replace(/\D/g, ""), 10) || 0)) + 1
+          ).padStart(3, "0");
+          SMS.mock.students.push({
+            id: `ST-${nextNum}`,
+            massar: r.massar,
+            firstName,
+            lastName,
+            fullName: r.fullName,
+            classId: targetClass.id,
+            status: "active",
+            gender: ""
+          });
+          inserted++;
+        });
+
+        state.confirmed = true;
+        state.inserted = inserted;
+        state.skipped = imp.rows.length - inserted;
+        SMS.toast(`Import complete · ${inserted} record${inserted === 1 ? "" : "s"} added`, "success", 3000);
+        render();
+      }, 700);
+    }
+
+    async function handleCancel() {
+      const ok = await SMS.confirm({
+        title: "Cancel import?",
+        message: "No records will be saved. You will return to the Excel Import page.",
+        confirmLabel: "Cancel import",
+        cancelLabel: "Keep reviewing",
+        danger: true
+      });
+      if (ok) {
+        window.location.href = "import.html";
+      }
+    }
+
+    /* ---------- Success state ---------- */
+    function renderSuccess() {
+      const targetClass = SMS.mock.classes[0];
+      root.innerHTML = `
+        <section class="card card-pad success-card">
+          <div class="success-icon">✓</div>
+          <h2 class="success-title">Import completed</h2>
+          <p class="text-muted">
+            <strong>${state.inserted}</strong> record${state.inserted === 1 ? "" : "s"} added
+            to class <strong>${SMS.escape(targetClass.name)}</strong>.
+            ${state.skipped > 0 ? `${state.skipped} row${state.skipped === 1 ? " was" : "s were"} skipped.` : ""}
+          </p>
+          <div class="flex gap-3 mt-4" style="justify-content:center">
+            <a class="btn btn-primary" href="students.html?classId=${encodeURIComponent(targetClass.id)}">
+              View students
+            </a>
+            <a class="btn btn-secondary" href="dashboard.html">Back to dashboard</a>
+            <a class="btn btn-secondary" href="import.html">Import another file</a>
+          </div>
+        </section>
+      `;
+    }
+
+    /* ---------- Init ---------- */
+    render();
+  </script>
+
+  <style>
+    .file-summary { display: flex; align-items: center; gap: var(--space-3); }
+    .file-summary-icon { font-size: 28px; }
+    .file-summary-name { font-weight: 600; font-size: var(--text-md); }
+    .file-summary-meta { font-size: var(--text-xs); color: var(--color-text-muted); }
+    .file-summary-meta code { font-family: var(--font-mono); background: var(--color-bg); padding: 1px 5px; border-radius: 3px; }
+
+    .summary-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: var(--space-3);
+    }
+    .summary-cell { display: flex; flex-direction: column; }
+    .summary-label {
+      font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--color-text-faint); font-weight: 600; margin-bottom: 4px;
+    }
+    .summary-value {
+      font-size: var(--text-2xl); font-weight: 700; line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .summary-value.text-success { color: var(--color-success); }
+    .summary-value.text-danger { color: var(--color-danger); }
+    .summary-value.text-warning { color: var(--color-warning); }
+
+    .policy-card { border-inline-start: 3px solid var(--color-info); }
+    .section-title { font-size: var(--text-md); font-weight: 600; margin-bottom: var(--space-2); }
+
+    .row-invalid { background: var(--color-danger-bg) !important; }
+    .row-duplicate { background: var(--color-warning-bg) !important; }
+    .row-excluded { opacity: 0.55; text-decoration: line-through; }
+    .row-excluded td { color: var(--color-text-faint) !important; }
+
+    .include-check { cursor: pointer; }
+    .include-check:disabled { cursor: not-allowed; opacity: 0.4; }
+
+    .confirm-card { border-inline-start: 3px solid var(--color-primary); }
+
+    .success-card { text-align: center; padding: var(--space-7) var(--space-5); }
+    .success-icon {
+      width: 64px; height: 64px; border-radius: 50%;
+      background: var(--color-success-bg); color: var(--color-success);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 32px; font-weight: 700; margin: 0 auto var(--space-4);
+    }
+    .success-title { font-size: var(--text-lg); margin-bottom: var(--space-2); }
+
+    .mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+  </style>
+</body>
+</html>

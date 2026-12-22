@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subjects — Student Management System</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!SMS.auth.require()) throw new Error("Not authenticated");
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedClassId = params.get("classId");
+    const cls = SMS.mock.classes.find(c => c.id === requestedClassId) || SMS.mock.classes[0];
+
+    SMS.renderShell({
+      activeHref: "classes.html",
+      title: "Subjects",
+      subtitle: `Manage subjects associated with ${cls.name}`,
+      breadcrumbs: [
+        { label: "My Classes", href: "classes.html" },
+        { label: cls.name, href: `class-details.html?id=${encodeURIComponent(cls.id)}` },
+        { label: "Subjects" }
+      ],
+      contextHtml: `<span>Class <strong>${SMS.escape(cls.name)}</strong></span>`
+    });
+
+    /* ---------- Prototype subject catalog ----------
+       NOTE: The mock dataset shares one global subject catalog across classes.
+       The "reusable global entity vs class-specific record" decision is pending
+       (see PG-07 "Important decision"). We slice the catalog to match the class's
+       configured subjectCount so the UI stays consistent with Class Details. */
+    const catalog = SMS.mock.subjects.slice(0, cls.subjectCount);
+
+    /* ---------- State ---------- */
+    const state = {
+      search: "",
+      sort: "name-asc"
+    };
+
+    const root = document.getElementById("page-root");
+
+    root.innerHTML = `
+      <!-- Policy note -->
+      <section class="card card-pad mb-4 policy-card">
+        <div class="flex items-start gap-3">
+          <span class="badge badge-info">Policy note</span>
+          <p class="text-muted mb-0" style="font-size:var(--text-sm)">
+            This prototype treats subjects as a <strong>shared catalog</strong> across classes
+            (demo limitation). Whether a subject should be a <strong>reusable global entity</strong>
+            assigned to multiple classes, or a <strong>class-specific record</strong>, is pending
+            stakeholder confirmation (PG-07 decision).
+          </p>
+        </div>
+      </section>
+
+      <!-- Toolbar -->
+      <section class="card card-pad toolbar" aria-label="Filters">
+        <div class="toolbar-row">
+          <div class="toolbar-field grow">
+            <label for="search" class="toolbar-label">Search</label>
+            <input class="input" id="search" type="search"
+                   placeholder="Subject name or code…" />
+          </div>
+          <div class="toolbar-field">
+            <label for="sort" class="toolbar-label">Sort</label>
+            <select class="select" id="sort">
+              <option value="name-asc">Name A→Z</option>
+              <option value="name-desc">Name Z→A</option>
+              <option value="coef-desc">Coefficient ↓</option>
+              <option value="coef-asc">Coefficient ↑</option>
+            </select>
+          </div>
+          <div class="toolbar-field toolbar-actions">
+            <button class="btn btn-primary" id="add-btn">+ Add subject</button>
+          </div>
+        </div>
+      </section>
+
+      <p class="result-count text-muted" id="result-count"></p>
+
+      <!-- Table -->
+      <section id="subjects-table" aria-label="Subjects"></section>
+    `;
+
+    const searchInput = document.getElementById("search");
+    const sortSelect = document.getElementById("sort");
+    const tableEl = document.getElementById("subjects-table");
+    const countEl = document.getElementById("result-count");
+
+    /* ---------- Helpers ---------- */
+    function subjectAssessmentCount(subject) {
+      // Demo: shared catalog means every subject shows the same exam count.
+      // In production, assessments would be scoped by (class, subject).
+      return SMS.mock.exams.length;
+    }
+
+    function applyFiltersAndSort() {
+      let rows = catalog.slice();
+      const q = state.search.trim().toLowerCase();
+      if (q) {
+        rows = rows.filter(s =>
+          s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)
+        );
+      }
+      if (state.sort === "name-asc") {
+        rows.sort((a, b) => new Intl.Collator("fr", { sensitivity: "base" }).compare(a.name, b.name));
+      } else if (state.sort === "name-desc") {
+        rows.sort((a, b) => new Intl.Collator("fr", { sensitivity: "base" }).compare(b.name, a.name));
+      } else if (state.sort === "coef-desc") {
+        rows.sort((a, b) => b.coefficient - a.coefficient);
+      } else if (state.sort === "coef-asc") {
+        rows.sort((a, b) => a.coefficient - b.coefficient);
+      }
+      return rows;
+    }
+
+    /* ---------- Render ---------- */
+    function render() {
+      const rows = applyFiltersAndSort();
+      countEl.textContent = `${rows.length} subject${rows.length === 1 ? "" : "s"} shown`;
+
+      if (!rows.length) {
+        tableEl.innerHTML = `
+          <div class="card empty-state">
+            <div class="icon">▤</div>
+            <h3>${catalog.length ? "No subjects match your filters" : "No subjects configured for this class"}</h3>
+            <p class="text-muted">
+              ${catalog.length
+                ? "Try clearing the search."
+                : "Add a subject to start creating assessments and entering marks."}
+            </p>
+            <div class="flex gap-2" style="justify-content:center">
+              ${catalog.length
+                ? `<button class="btn btn-secondary btn-sm" id="clear-filters">Clear search</button>`
+                : `<button class="btn btn-primary btn-sm" id="empty-add-btn">+ Add first subject</button>`}
+            </div>
+          </div>`;
+        const cf = document.getElementById("clear-filters");
+        if (cf) cf.onclick = () => { state.search = ""; searchInput.value = ""; render(); };
+        const ea = document.getElementById("empty-add-btn");
+        if (ea) ea.onclick = () => openSubjectModal(null);
+        return;
+      }
+
+      tableEl.innerHTML = `
+        <div class="card">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Subject</th>
+                <th>Code</th>
+                <th class="num">Coefficient</th>
+                <th class="num">Assessments</th>
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((s) => `
+                <tr>
+                  <td><strong>${SMS.escape(s.name)}</strong></td>
+                  <td class="mono">${SMS.escape(s.code)}</td>
+                  <td class="num mono">${s.coefficient}</td>
+                  <td class="num">${subjectAssessmentCount(s)} <span class="text-faint">(mock)</span></td>
+                  <td class="num">
+                    <div class="row-actions">
+                      <a class="btn btn-secondary btn-sm" href="assessments.html?classId=${encodeURIComponent(cls.id)}&subjectId=${encodeURIComponent(s.id)}">Assessments</a>
+                      <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${s.id}">Edit</button>
+                      <button class="btn btn-ghost btn-sm text-danger" data-action="delete" data-id="${s.id}">Remove</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>`;
+
+      tableEl.querySelectorAll("[data-action]").forEach((btn) => {
+        btn.onclick = () => handleRowAction(btn.dataset.action, btn.dataset.id);
+      });
+    }
+
+    /* ---------- Row actions ---------- */
+    async function handleRowAction(action, subjectId) {
+      const subject = catalog.find(s => s.id === subjectId);
+      if (!subject) return;
+
+      if (action === "edit") {
+        openSubjectModal(subject);
+        return;
+      }
+
+      if (action === "delete") {
+        const affectedAssessments = subjectAssessmentCount(subject);
+        const hasMarks = SMS.mock.students.some(s => {
+          const m = SMS.mock.marks[s.id];
+          return m && m.exams && Object.keys(m.exams).length > 0;
+        });
+        const message = hasMarks
+          ? `"${subject.name}" has associated assessments and marks. Removing it will not delete the marks in this demo, but in production this would require a controlled migration to avoid orphaned records. Continue?`
+          : `"${subject.name}" has ${affectedAssessments} assessment${affectedAssessments === 1 ? "" : "s"} associated. Removing the subject association is reversible only by re-adding the subject. Continue?`;
+
+        const ok = await SMS.confirm({
+          title: "Remove subject?",
+          message,
+          confirmLabel: "Remove",
+          danger: true
+        });
+        if (!ok) return;
+
+        // Remove from the prototype catalog (and keep mock.subjects in sync for other pages)
+        const idx = SMS.mock.subjects.findIndex(s => s.id === subject.id);
+        if (idx >= 0) SMS.mock.subjects.splice(idx, 1);
+        const catIdx = catalog.findIndex(s => s.id === subject.id);
+        if (catIdx >= 0) catalog.splice(catIdx, 1);
+        // Keep cls.subjectCount aligned for Class Details
+        cls.subjectCount = Math.max(0, cls.subjectCount - 1);
+
+        SMS.toast(`Subject "${subject.name}" removed`, "success");
+        render();
+      }
+    }
+
+    /* ---------- Add / Edit modal ---------- */
+    function openSubjectModal(subject) {
+      const isEdit = !!subject;
+      const overlay = document.createElement("div");
+      overlay.className = "modal-overlay";
+      overlay.innerHTML = `
+        <div class="modal" role="dialog" aria-modal="true">
+          <h3>${isEdit ? "Edit subject" : "Add subject"}</h3>
+          <form id="subject-form" novalidate>
+            <div class="field">
+              <label for="sf-name">Subject name</label>
+              <input class="input" id="sf-name" type="text"
+                     value="${isEdit ? SMS.escape(subject.name) : ""}"
+                     placeholder="e.g. Mathématiques" required />
+              <div class="field-error" id="sf-name-error"></div>
+            </div>
+            <div class="field">
+              <label for="sf-code">Code</label>
+              <input class="input" id="sf-code" type="text"
+                     value="${isEdit ? SMS.escape(subject.code) : ""}"
+                     placeholder="e.g. MATH" maxlength="10" required />
+              <div class="field-error" id="sf-code-error"></div>
+            </div>
+            <div class="field">
+              <label for="sf-coef">Coefficient</label>
+              <input class="input" id="sf-coef" type="number" min="0.5" step="0.5"
+                     value="${isEdit ? subject.coefficient : 1}" required />
+              <div class="field-error" id="sf-coef-error"></div>
+              <div class="hint">Positive value used in weighted averages where applicable.</div>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-secondary" id="sf-cancel">Cancel</button>
+              <button type="submit" class="btn btn-primary">${isEdit ? "Save changes" : "Add subject"}</button>
+            </div>
+          </form>
+        </div>`;
+      document.body.appendChild(overlay);
+
+      const close = () => overlay.remove();
+      overlay.querySelector("#sf-cancel").onclick = close;
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+      document.addEventListener("keydown", function esc(e) {
+        if (e.key === "Escape") { document.removeEventListener("keydown", esc); close(); }
+      });
+
+      const form = overlay.querySelector("#subject-form");
+      form.querySelector("#sf-name").focus();
+
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const name = form.querySelector("#sf-name").value.trim();
+        const code = form.querySelector("#sf-code").value.trim().toUpperCase();
+        const coefRaw = form.querySelector("#sf-coef").value;
+        const coef = Number(coefRaw);
+
+        let ok = true;
+        const setErr = (id, msg) => {
+          const el = form.querySelector(`#${id}-error`);
+          const inp = form.querySelector(`#${id}`);
+          if (msg) { el.textContent = msg; el.classList.add("visible"); inp.classList.add("error"); ok = false; }
+          else { el.classList.remove("visible"); inp.classList.remove("error"); }
+        };
+
+        setErr("sf-name", name ? "" : "Subject name is required.");
+        setErr("sf-code", code ? "" : "Code is required.");
+
+        // Duplicate checks (name/code) within the catalog
+        if (name) {
+          const dupName = SMS.mock.subjects.find(s =>
+            s.name.toLowerCase() === name.toLowerCase() &&
+            (!isEdit || s.id !== subject.id)
+          );
+          if (dupName) setErr("sf-name", `A subject named "${dupName.name}" already exists.`);
+        }
+        if (code) {
+          const dupCode = SMS.mock.subjects.find(s =>
+            s.code.toLowerCase() === code.toLowerCase() &&
+            (!isEdit || s.id !== subject.id)
+          );
+          if (dupCode) setErr("sf-code", `Code "${dupCode.code}" is already used by ${dupCode.name}.`);
+        }
+        if (Number.isNaN(coef) || coef <= 0) {
+          setErr("sf-coef", "Coefficient must be a positive number.");
+        } else setErr("sf-coef", "");
+
+        if (!ok) return;
+
+        if (isEdit) {
+          subject.name = name;
+          subject.code = code;
+          subject.coefficient = coef;
+          SMS.toast(`Subject "${subject.name}" updated`, "success");
+        } else {
+          const nextNum = String(
+            Math.max(0, ...SMS.mock.subjects.map(s => parseInt((s.id || "").replace(/\D/g, ""), 10) || 0)) + 1
+          ).padStart(3, "0");
+          const newSubject = {
+            id: `S-${nextNum}`,
+            name,
+            code,
+            coefficient: coef
+          };
+          SMS.mock.subjects.push(newSubject);
+          if (catalog.length < cls.subjectCount + 1) catalog.push(newSubject);
+          cls.subjectCount = catalog.length;
+          SMS.toast(`Subject "${name}" added`, "success");
+        }
+        close();
+        render();
+      };
+    }
+
+    /* ---------- Wiring ---------- */
+    document.getElementById("add-btn").onclick = () => openSubjectModal(null);
+    searchInput.addEventListener("input", () => { state.search = searchInput.value; render(); });
+    sortSelect.addEventListener("change", () => { state.sort = sortSelect.value; render(); });
+
+    /* ---------- Init ---------- */
+    render();
+  </script>
+
+  <style>
+    .policy-card {
+      border-inline-start: 3px solid var(--color-info);
+      background: var(--color-info-bg);
+    }
+    .policy-card .text-muted { color: var(--color-info) !important; }
+    .policy-card strong { color: var(--color-info); }
+
+    .toolbar { margin-bottom: var(--space-4); }
+    .toolbar-row { display: flex; gap: var(--space-4); align-items: flex-end; flex-wrap: wrap; }
+    .toolbar-field { display: flex; flex-direction: column; gap: var(--space-1); }
+    .toolbar-field.grow { flex: 1; min-width: 220px; }
+    .toolbar-actions { flex-shrink: 0; margin-inline-start: auto; }
+    .toolbar-label {
+      font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .result-count { font-size: var(--text-sm); margin-bottom: var(--space-3); }
+    .row-actions { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; }
+    .mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+  </style>
+</body>
+</html>

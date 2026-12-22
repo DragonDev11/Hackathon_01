@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — Student Management System</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!SMS.auth.require()) throw new Error("Not authenticated");
+
+    SMS.renderShell({
+      activeHref: "settings.html",
+      title: "Settings",
+      subtitle: "Account, security, and application configuration",
+      breadcrumbs: [{ label: "Settings" }]
+    });
+
+    const root = document.getElementById("page-root");
+    const teacher = SMS.mock.teacher;
+
+    /* ---------- Local state for the prototype ---------- */
+    const state = {
+      language: "en", // en | fr | ar (only en wired in prototype)
+      sessionStartedAt: new Date().toLocaleTimeString()
+    };
+
+    root.innerHTML = `
+      <div class="settings-layout">
+        <!-- Left column: profile + security -->
+        <div class="settings-main">
+          <!-- Teacher profile -->
+          <section class="card card-pad mb-4">
+            <h2 class="section-title">Teacher profile</h2>
+            <form id="profile-form" novalidate>
+              <div class="field">
+                <label for="pf-name">Display name</label>
+                <input class="input" id="pf-name" type="text" value="${SMS.escape(teacher.name)}" required />
+                <div class="field-error" id="pf-name-error"></div>
+              </div>
+              <div class="field">
+                <label for="pf-email">Email or username</label>
+                <input class="input" id="pf-email" type="text" value="${SMS.escape(teacher.email)}" required />
+                <div class="field-error" id="pf-email-error"></div>
+                <div class="hint">Used to sign in. Must be unique.</div>
+              </div>
+              <div class="field">
+                <label for="pf-spec">Subject specialty</label>
+                <input class="input" id="pf-spec" type="text" value="${SMS.escape(teacher.subjectSpecialty)}" />
+                <div class="hint">Informational only. Subject configuration is managed per class.</div>
+              </div>
+              <div class="flex gap-3">
+                <button type="submit" class="btn btn-primary">Save profile</button>
+                <button type="button" class="btn btn-secondary" id="profile-reset">Reset</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- Security -->
+          <section class="card card-pad mb-4">
+            <h2 class="section-title">Security</h2>
+            <form id="pw-form" novalidate>
+              <div class="field">
+                <label for="pw-current">Current password</label>
+                <div class="input-group">
+                  <input class="input" id="pw-current" type="password" autocomplete="current-password" />
+                  <button type="button" class="toggle-visibility" data-toggle="pw-current">Show</button>
+                </div>
+                <div class="field-error" id="pw-current-error"></div>
+                <div class="hint">Prototype: any value is accepted (no real backend).</div>
+              </div>
+              <div class="field">
+                <label for="pw-new">New password</label>
+                <div class="input-group">
+                  <input class="input" id="pw-new" type="password" autocomplete="new-password" />
+                  <button type="button" class="toggle-visibility" data-toggle="pw-new">Show</button>
+                </div>
+                <div class="field-error" id="pw-new-error"></div>
+                <div class="hint">
+                  ≥ 8 chars, 1 uppercase, 1 lowercase, 1 digit, 1 special character.
+                </div>
+              </div>
+              <div class="field">
+                <label for="pw-confirm">Confirm new password</label>
+                <div class="input-group">
+                  <input class="input" id="pw-confirm" type="password" autocomplete="new-password" />
+                  <button type="button" class="toggle-visibility" data-toggle="pw-confirm">Show</button>
+                </div>
+                <div class="field-error" id="pw-confirm-error"></div>
+              </div>
+              <div class="flex gap-3">
+                <button type="submit" class="btn btn-primary">Change password</button>
+                <button type="button" class="btn btn-secondary" id="logout-inline">Sign out</button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <!-- Right column: config + preferences + session -->
+        <aside class="settings-aside">
+          <!-- Academic configuration (read-only in prototype) -->
+          <section class="card card-pad mb-4">
+            <h2 class="section-title">Academic configuration</h2>
+            <p class="text-muted" style="font-size:var(--text-xs)">
+              These values are read-only in the prototype. Changing grading configuration
+              would recalculate historical results and requires a controlled process.
+            </p>
+            <dl class="kv mt-3">
+              <div>
+                <dt>Academic year</dt>
+                <dd>${SMS.escape(SMS.mock.academicYear)}</dd>
+              </div>
+              <div>
+                <dt>Grading scale</dt>
+                <dd>0 – 20 <span class="lock" title="Read-only">🔒</span></dd>
+              </div>
+              <div>
+                <dt>Decimal precision</dt>
+                <dd>2 decimals <span class="lock" title="Read-only">🔒</span></dd>
+              </div>
+              <div>
+                <dt>Semesters</dt>
+                <dd>${SMS.mock.semesters.length} <span class="lock" title="Read-only">🔒</span></dd>
+              </div>
+              <div>
+                <dt>Assessment types</dt>
+                <dd>Exam, Continuous, Project, Oral</dd>
+              </div>
+            </dl>
+          </section>
+
+          <!-- Application preferences -->
+          <section class="card card-pad mb-4">
+            <h2 class="section-title">Application preferences</h2>
+
+            <div class="pref-row">
+              <div>
+                <div class="pref-label">Right-to-left (RTL) layout</div>
+                <div class="pref-desc">Mirror the interface for Arabic.</div>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="pref-rtl" aria-pressed="false">
+                Off
+              </button>
+            </div>
+
+            <div class="pref-row">
+              <div>
+                <div class="pref-label">Language</div>
+                <div class="pref-desc">Prototype supports English UI only.</div>
+              </div>
+              <div class="lang-group" role="group" aria-label="Language">
+                <button class="btn btn-sm lang-btn active" data-lang="en">EN</button>
+                <button class="btn btn-sm lang-btn" data-lang="fr" disabled title="Prototype stub">FR</button>
+                <button class="btn btn-sm lang-btn" data-lang="ar" disabled title="Prototype stub">AR</button>
+              </div>
+            </div>
+
+            <div class="pref-row">
+              <div>
+                <div class="pref-label">Theme</div>
+                <div class="pref-desc">Light theme only in prototype.</div>
+              </div>
+              <button class="btn btn-secondary btn-sm" disabled title="Prototype stub">Light</button>
+            </div>
+          </section>
+
+          <!-- Session info -->
+          <section class="card card-pad">
+            <h2 class="section-title">Session</h2>
+            <dl class="kv">
+              <div><dt>Signed in as</dt><dd>${SMS.escape(teacher.email)}</dd></div>
+              <div><dt>Session started</dt><dd class="mono">${SMS.escape(state.sessionStartedAt)}</dd></div>
+              <div><dt>Installation</dt><dd>Local (single teacher)</dd></div>
+            </dl>
+          </section>
+        </aside>
+      </div>
+    `;
+
+    /* ---------- Helpers ---------- */
+    function setErr(form, id, msg) {
+      const el = form.querySelector(`#${id}-error`);
+      const inp = form.querySelector(`#${id}`);
+      if (!el || !inp) return;
+      if (msg) { el.textContent = msg; el.classList.add("visible"); inp.classList.add("error"); }
+      else { el.classList.remove("visible"); inp.classList.remove("error"); }
+    }
+    function validatePassword(v) {
+      if (v.length < 8) return "Password must be at least 8 characters.";
+      if (!/[A-Z]/.test(v)) return "Password must contain at least one uppercase letter.";
+      if (!/[a-z]/.test(v)) return "Password must contain at least one lowercase letter.";
+      if (!/[0-9]/.test(v)) return "Password must contain at least one digit.";
+      if (!/[^A-Za-z0-9]/.test(v)) return "Password must contain at least one special character.";
+      return "";
+    }
+
+    /* ---------- Profile form ---------- */
+    const profileForm = document.getElementById("profile-form");
+    profileForm.onsubmit = (e) => {
+      e.preventDefault();
+      const name = profileForm.querySelector("#pf-name").value.trim();
+      const email = profileForm.querySelector("#pf-email").value.trim();
+      const spec = profileForm.querySelector("#pf-spec").value.trim();
+      let ok = true;
+      setErr(profileForm, "pf-name", name ? "" : "Display name is required.");
+      if (!name) ok = false;
+      setErr(profileForm, "pf-email", email ? "" : "Email or username is required.");
+      if (!email) ok = false;
+      if (!ok) return;
+      teacher.name = name;
+      teacher.email = email;
+      teacher.subjectSpecialty = spec;
+      SMS.toast("Profile saved", "success");
+    };
+    document.getElementById("profile-reset").onclick = () => {
+      profileForm.querySelector("#pf-name").value = teacher.name;
+      profileForm.querySelector("#pf-email").value = teacher.email;
+      profileForm.querySelector("#pf-spec").value = teacher.subjectSpecialty;
+      ["pf-name", "pf-email"].forEach(id => setErr(profileForm, id, ""));
+    };
+
+    /* ---------- Password form ---------- */
+    const pwForm = document.getElementById("pw-form");
+    pwForm.onsubmit = (e) => {
+      e.preventDefault();
+      const current = pwForm.querySelector("#pw-current").value;
+      const next = pwForm.querySelector("#pw-new").value;
+      const confirm = pwForm.querySelector("#pw-confirm").value;
+      let ok = true;
+      setErr(pwForm, "pw-current", current ? "" : "Current password is required.");
+      if (!current) ok = false;
+      const pwErr = validatePassword(next);
+      setErr(pwForm, "pw-new", pwErr);
+      if (pwErr) ok = false;
+      if (!confirm) { setErr(pwForm, "pw-confirm", "Please confirm the new password."); ok = false; }
+      else if (confirm !== next) { setErr(pwForm, "pw-confirm", "Passwords do not match."); ok = false; }
+      else setErr(pwForm, "pw-confirm", "");
+      if (!ok) return;
+      SMS.toast("Password changed (prototype — no backend)", "success");
+      pwForm.reset();
+    };
+
+    // Show/hide toggles for all password fields
+    document.querySelectorAll("[data-toggle]").forEach((btn) => {
+      btn.onclick = () => {
+        const input = document.getElementById(btn.dataset.toggle);
+        if (!input) return;
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.textContent = show ? "Hide" : "Show";
+      };
+    });
+
+    // Sign out inline (mirrors topbar)
+    document.getElementById("logout-inline").onclick = async () => {
+      const ok = await SMS.confirm({
+        title: "Log out?",
+        message: "You will be returned to the login screen.",
+        confirmLabel: "Log out"
+      });
+      if (ok) SMS.auth.logout();
+    };
+
+    /* ---------- RTL preference (mirrors topbar) ---------- */
+    const rtlBtn = document.getElementById("pref-rtl");
+    function syncRtlBtn() {
+      const on = SMS.rtl.isOn();
+      rtlBtn.textContent = on ? "On" : "Off";
+      rtlBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      rtlBtn.classList.toggle("btn-primary", on);
+      rtlBtn.classList.toggle("btn-secondary", !on);
+    }
+    rtlBtn.onclick = () => { SMS.rtl.toggle(); syncRtlBtn(); };
+    syncRtlBtn();
+
+    /* ---------- Language buttons ---------- */
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.disabled) return;
+        document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.language = btn.dataset.lang;
+        SMS.toast("Language switched to English (prototype)", "info", 2000);
+      };
+    });
+
+    /* ---------- Sync RTL button on topbar toggle as well ---------- */
+    // The topbar toggle calls SMS.rtl.toggle(); we re-sync when the panel is visible.
+    document.addEventListener("sms-rtl-changed", syncRtlBtn);
+  </script>
+
+  <style>
+    .settings-layout {
+      display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+      gap: var(--space-5); align-items: start;
+    }
+    @media (max-width: 980px) { .settings-layout { grid-template-columns: 1fr; } }
+    .settings-main { min-width: 0; }
+
+    .section-title { font-size: var(--text-md); font-weight: 600; margin-bottom: var(--space-3); }
+    .kv { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+    .kv > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+    .kv dt { color: var(--color-text-muted); font-size: var(--text-sm); }
+    .kv dd { margin: 0; font-weight: 500; text-align: end; }
+    .lock { font-size: 10px; opacity: 0.6; }
+
+    .pref-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: var(--space-3); padding: var(--space-3) 0;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .pref-row:last-child { border-bottom: none; }
+    .pref-label { font-weight: 500; font-size: var(--text-sm); }
+    .pref-desc { font-size: var(--text-xs); color: var(--color-text-muted); }
+
+    .lang-group { display: flex; gap: 2px; }
+    .lang-btn { padding: 5px 10px; }
+    .lang-btn.active { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+    .lang-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+  </style>
+</body>
+</html>
