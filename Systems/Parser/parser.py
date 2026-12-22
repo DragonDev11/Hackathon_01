@@ -128,7 +128,7 @@ with open("classes.json", "w", encoding="utf-8") as file:
         json.dump(sheet, file, indent=4)
         file.write(":")
         for obj in parsed_file[sheet]:
-            json.dump(obj.fields, file, indent=4)
+            json.dump(obj.fields, file, ensure_ascii=False, indent=4)
             file.write(",\n")
         file.write(",\n")
     file.write("\n}")
