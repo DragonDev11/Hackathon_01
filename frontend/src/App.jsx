@@ -1,10 +1,15 @@
+import { BrowserRouter } from "react-router-dom";
+
+import AppRoutes from "./routes/AppRoutes";
+import { AuthProvider } from './context/AuthContext';
+
 function App() {
   return (
-    <section id="center">
-      <div>
-        <h1>Hello, World!</h1>
-      </div>
-    </section>
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 
