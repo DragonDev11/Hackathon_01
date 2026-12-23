@@ -37,6 +37,7 @@ export default function App() {
   const t = translations[lang]
 
   const [tab, setTab] = useState('dashboard')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [professor, setProfessor] = useState(null)
   const [authInitialized, setAuthInitialized] = useState(true)
   const [showOnboarding, setShowOnboarding] = useState(false)
@@ -311,89 +312,326 @@ export default function App() {
 
   if (!offline && authInitialized && !professor && tab === 'login') {
     return (
-      <div className="auth-wrap">
-        <div className="card">
-          <h2>{t.signIn}</h2>
-          {notice && <div className={`banner banner-${notice.type}`}>{notice.text}</div>}
-          <form onSubmit={handleLogin} className="stack" style={{ marginTop: '1rem' }}>
-            <input type="text" placeholder={t.username} required value={loginForm.username} onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })} />
-            <input type="password" placeholder={t.password} required value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} />
-            <div className="toolbar-group">
-              <button type="submit" className="btn btn-primary">{t.signIn}</button>
-              <button type="button" className="btn" onClick={() => setTab('dashboard')}>Continue</button>
-              <button type="button" className="btn btn-sm" onClick={() => setShowOnboarding(true)}>New Account Wizard</button>
+      <main className="auth-split">
+        <section aria-label="Workspace Overview" className="auth-showcase">
+          <div aria-hidden="true" className="sidebar-bg-layer bg-geometric-grid" />
+          <div aria-hidden="true" className="sidebar-bg-layer bg-emerald-ambient" />
+
+          <header className="auth-showcase-header">
+            <div className="sidebar-logo-row">
+              <div className="brand-icon-box">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                  <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                </svg>
+              </div>
+              <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 700, color: 'var(--dark-on-surface)' }}>
+                {t.appTitle}
+              </span>
             </div>
-          </form>
-        </div>
-      </div>
+            <span className="workspace-pill">Teacher Workspace</span>
+          </header>
+
+          <div className="auth-showcase-body">
+            <div>
+              <h1>Less Excel. More Teaching.</h1>
+              <p style={{ marginTop: '0.85rem' }}>
+                {t.subtitle}
+              </p>
+            </div>
+
+            <article className="auth-preview-card">
+              <div className="auth-preview-row">
+                <span>Massar Gradebook Sync</span>
+                <span style={{ color: 'var(--dark-primary)', fontWeight: 600 }}>Ready</span>
+              </div>
+              <div className="auth-preview-metrics">
+                <div className="auth-preview-metric">
+                  <span>Class Average</span>
+                  <strong>14.25</strong>
+                </div>
+                <div className="auth-preview-metric">
+                  <span>Pass Rate</span>
+                  <strong>91%</strong>
+                </div>
+                <div className="auth-preview-metric">
+                  <span>Normalized</span>
+                  <strong>/20</strong>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <footer className="auth-showcase-footer">
+            {t.appTitle} · Automated Grading &amp; Massar Integration
+          </footer>
+        </section>
+
+        <section className="auth-panel">
+          <div className="auth-wrap">
+            <div className="card">
+              <h2 style={{ marginTop: 0 }}>{t.signIn}</h2>
+              {notice && <div className={`banner banner-${notice.type}`}>{notice.text}</div>}
+              <form onSubmit={handleLogin} className="stack" style={{ marginTop: '1rem' }}>
+                <div className="form-field">
+                  <label htmlFor="login-username">{t.username}</label>
+                  <input id="login-username" type="text" placeholder={t.username} required value={loginForm.username} onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })} />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="login-password">{t.password}</label>
+                  <input id="login-password" type="password" placeholder={t.password} required value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} />
+                </div>
+                <div className="toolbar-group" style={{ marginTop: '0.25rem' }}>
+                  <button type="submit" className="btn btn-primary">{t.signIn}</button>
+                  <button type="button" className="btn" onClick={() => setTab('dashboard')}>Continue</button>
+                  <button type="button" className="btn btn-sm" onClick={() => setShowOnboarding(true)}>New Account Wizard</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
     )
   }
 
+  const navItems = [
+    {
+      id: 'dashboard',
+      label: t.navDashboard,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect width="7" height="9" x="3" y="3" rx="1" />
+          <rect width="7" height="5" x="14" y="3" rx="1" />
+          <rect width="7" height="9" x="14" y="12" rx="1" />
+          <rect width="7" height="5" x="3" y="16" rx="1" />
+        </svg>
+      ),
+    },
+    {
+      id: 'students',
+      label: t.navStudents,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      ),
+    },
+    {
+      id: 'grades',
+      label: t.navGrades,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 3v18" />
+          <rect width="18" height="18" x="3" y="3" rx="2" />
+          <path d="M3 9h18" />
+          <path d="M3 15h18" />
+        </svg>
+      ),
+    },
+    {
+      id: 'semesters',
+      label: 'Semesters & Weights',
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <line x1="4" x2="20" y1="21" y2="21" />
+          <line x1="4" x2="20" y1="14" y2="14" />
+          <line x1="4" x2="20" y1="7" y2="7" />
+          <circle cx="9" cy="7" r="2" />
+          <circle cx="15" cy="14" r="2" />
+          <circle cx="11" cy="21" r="2" />
+        </svg>
+      ),
+    },
+    {
+      id: 'excel',
+      label: t.navExcel,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m17 14 4-4-4-4" />
+          <path d="M21 10H3" />
+          <path d="m7 20-4-4 4-4" />
+          <path d="M3 16h18" />
+        </svg>
+      ),
+    },
+    {
+      id: 'profile',
+      label: 'User Profile',
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M20 21a8 8 0 0 0-16 0" />
+        </svg>
+      ),
+    },
+    {
+      id: 'settings',
+      label: t.navSettings,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+        </svg>
+      ),
+    },
+  ]
+
+  const activeNav = navItems.find((item) => item.id === tab || (item.id === 'students' && tab === 'student-profile'))
+  const selectedClassName = classes.find((c) => String(c.id) === String(selectedClassId))?.name
+  const professorDisplayName = professor ? `${professor.familyName} ${professor.name}` : 'Teacher'
+  const professorInitials = professor
+    ? `${(professor.familyName || '?')[0] || ''}${(professor.name || '')[0] || ''}`.toUpperCase()
+    : 'PR'
+
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <h1>{t.appTitle}</h1>
-          <span>{t.subtitle}</span>
-        </div>
-        <div className="topbar-controls">
-          <select aria-label={t.classLabel} value={selectedClassId} onChange={(e) => setSelectedClassId(e.target.value)}>
-            {classes.length === 0 && <option value="">{t.classLabel}</option>}
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <select aria-label={t.semesterLabel} value={selectedSemesterId} onChange={(e) => setSelectedSemesterId(e.target.value)}>
-            {semesters.length === 0 && <option value="">{t.semesterLabel}</option>}
-            {semesters.map((s) => (
-              <option key={s.id} value={s.id}>{s.label}</option>
-            ))}
-          </select>
-          <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value)}>
-            <option value="en">EN</option>
-            <option value="fr">FR</option>
-            <option value="ar">العربية</option>
-          </select>
-          <button type="button" className="btn btn-sm" onClick={() => setTab('profile')}>
-            {professor ? `${professor.familyName} ${professor.name}` : 'Profile'}
-          </button>
-          {professor ? (
-            <button type="button" className="btn btn-sm" onClick={() => setProfessor(null)}>{t.logout}</button>
-          ) : (
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => setTab('login')}>{t.signIn}</button>
-          )}
-        </div>
-      </header>
+      <div
+        className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+        aria-hidden="true"
+      />
 
-      <nav className="nav-tabs">
-        {[
-          ['dashboard', t.navDashboard],
-          ['students', t.navStudents],
-          ['grades', t.navGrades],
-          ['semesters', 'Semesters & Weights'],
-          ['excel', t.navExcel],
-          ['profile', 'User Profile'],
-          ['settings', t.navSettings],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className={`tab-btn ${tab === id || (id === 'students' && tab === 'student-profile') ? 'active' : ''}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`} aria-label="Workspace Navigation">
+        <div aria-hidden="true" className="sidebar-bg-layer bg-geometric-grid" />
+        <div aria-hidden="true" className="sidebar-bg-layer bg-emerald-ambient" />
 
-      <main className="main-content">
-        {offline && <div className="banner banner-warn">{t.backendOffline}</div>}
-        {notice && (
-          <div className={`banner banner-${notice.type}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>{notice.text}</span>
-            <button type="button" className="tiny-clear" onClick={() => setNotice(null)}>×</button>
+        <div className="sidebar-inner">
+          <div className="sidebar-brand-row">
+            <div className="sidebar-brand">
+              <div className="sidebar-logo-row">
+                <div className="brand-icon-box">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                    <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                  </svg>
+                </div>
+                <h1>{t.appTitle}</h1>
+              </div>
+              <span className="workspace-pill">Teacher Workspace</span>
+              <span className="sidebar-subtitle">{t.subtitle}</span>
+            </div>
+
+            <button
+              type="button"
+              className="sidebar-close-btn"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close navigation"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
           </div>
-        )}
+
+          <nav className="sidebar-nav" aria-label="Workspace sections">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-item ${tab === item.id || (item.id === 'students' && tab === 'student-profile') ? 'active' : ''}`}
+                onClick={() => {
+                  setTab(item.id)
+                  setSidebarOpen(false)
+                }}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <footer className="sidebar-footer">
+          <button type="button" className="sidebar-user-btn" onClick={() => { setTab('profile'); setSidebarOpen(false) }}>
+            <div className="sidebar-avatar">{professorInitials}</div>
+            <div className="sidebar-user-meta">
+              <span className="sidebar-user-name">{professorDisplayName}</span>
+              <span className="sidebar-user-role">{professor ? 'Profile & Settings' : 'Guest Session'}</span>
+            </div>
+          </button>
+
+          {professor ? (
+            <button
+              type="button"
+              className="sidebar-action-icon"
+              onClick={() => setProfessor(null)}
+              aria-label={t.logout}
+              title={t.logout}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" x2="9" y1="12" y2="12" />
+              </svg>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => { setTab('login'); setSidebarOpen(false) }}
+            >
+              {t.signIn}
+            </button>
+          )}
+        </footer>
+      </aside>
+
+      <div className="main-column">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="4" x2="20" y1="12" y2="12" />
+                <line x1="4" x2="20" y1="6" y2="6" />
+                <line x1="4" x2="20" y1="18" y2="18" />
+              </svg>
+            </button>
+            <div className="topbar-breadcrumb">
+              <span className="topbar-eyebrow">
+                Workspace{selectedClassName ? ` / ${selectedClassName}` : ''}
+              </span>
+              <h2 className="topbar-title">{activeNav?.label || 'Student Profile'}</h2>
+            </div>
+          </div>
+
+          <div className="topbar-controls">
+            <select aria-label={t.classLabel} value={selectedClassId} onChange={(e) => setSelectedClassId(e.target.value)}>
+              {classes.length === 0 && <option value="">{t.classLabel}</option>}
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            <select aria-label={t.semesterLabel} value={selectedSemesterId} onChange={(e) => setSelectedSemesterId(e.target.value)}>
+              {semesters.length === 0 && <option value="">{t.semesterLabel}</option>}
+              {semesters.map((s) => (
+                <option key={s.id} value={s.id}>{s.label}</option>
+              ))}
+            </select>
+            <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value)}>
+              <option value="en">EN</option>
+              <option value="fr">FR</option>
+              <option value="ar">العربية</option>
+            </select>
+          </div>
+        </header>
+
+        <main className="main-content">
+          {offline && <div className="banner banner-warn">{t.backendOffline}</div>}
+          {notice && (
+            <div className={`banner banner-${notice.type}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>{notice.text}</span>
+              <button type="button" className="tiny-clear" onClick={() => setNotice(null)}>×</button>
+            </div>
+          )}
 
         {tab === 'dashboard' && (
           <>
@@ -679,6 +917,7 @@ export default function App() {
           </div>
         )}
       </main>
+      </div>
     </div>
   )
 }
