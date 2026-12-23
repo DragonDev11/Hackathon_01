@@ -17,16 +17,12 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
+  Info,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 
-const DEMO_CREDENTIALS = {
-  identifier: "prof.hmichi",
-  password: "Massar@2026",
-};
-
 export default function LoginPage() {
-  const { login, isAuthenticated, sessionExpired, clearExpiredFlag } =
+  const { login, isAuthenticated, isInitialized, sessionExpired, clearExpiredFlag } =
     useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -54,20 +50,13 @@ export default function LoginPage() {
   const validate = () => {
     const errors = {};
     if (!identifier.trim()) {
-      errors.identifier = "Username or email is required.";
+      errors.identifier = "Username is required.";
     }
     if (!password) {
       errors.password = "Password is required.";
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
-  };
-
-  const handleFillDemo = () => {
-    setIdentifier(DEMO_CREDENTIALS.identifier);
-    setPassword(DEMO_CREDENTIALS.password);
-    setFieldErrors({});
-    setAuthError(null);
   };
 
   const handleSubmit = async (e) => {
@@ -100,7 +89,7 @@ export default function LoginPage() {
     <main className="min-h-screen grid grid-cols-1 lg:grid-cols-[55%_45%] font-['Instrument_Sans',system-ui,sans-serif] antialiased">
       {/* LEFT PANEL: Visual Showcase */}
       <section
-        aria-label="MassarAI Workspace Overview"
+        aria-label="Noqta Workspace Overview"
         className="hidden relative overflow-hidden bg-dark-surface-container-lowest text-dark-on-surface sm:flex flex-col justify-between p-page-margin sm:p-gutter-xl lg:p-section"
       >
         <div
@@ -119,7 +108,7 @@ export default function LoginPage() {
               <GraduationCap className="w-5 h-5" aria-hidden="true" />
             </div>
             <span className="font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-title-lg font-bold text-dark-on-surface tracking-tight">
-              MassarAI
+              Noqta
             </span>
           </div>
 
@@ -210,33 +199,31 @@ export default function LoginPage() {
             </p>
           </header>
 
-          {/* Demo Account Quick-Fill Box (Frontend-only testing) */}
-          <div className="rounded-2xl bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-3 flex items-center justify-between gap-gutter-sm">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="text-label-sm font-semibold text-light-on-surface">
-                Demo Teacher Account
-              </span>
-              <span className="font-['Source_Code_Pro',ui-monospace,monospace] text-mono-sm text-light-on-surface-variant truncate">
-                {DEMO_CREDENTIALS.identifier} / {DEMO_CREDENTIALS.password}
-              </span>
+          {/* First-time setup hint when no professor exists yet */}
+          {isInitialized === false && (
+            <div className="rounded-2xl bg-light-secondary-container/60 border border-light-primary/30 px-gutter-md py-3 flex items-start gap-gutter-sm">
+              <Info className="w-4 h-4 text-light-primary mt-0.5 shrink-0" />
+              <div className="text-body-sm text-light-on-secondary-container">
+                No teacher account exists in PostgreSQL yet.{" "}
+                <Link
+                  to="/register"
+                  className="font-semibold underline hover:opacity-80"
+                >
+                  Create your account
+                </Link>{" "}
+                to initialize your workspace.
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleFillDemo}
-              className="px-3 py-1.5 rounded-xl bg-light-secondary-container text-light-on-secondary-container text-label-sm font-semibold hover:opacity-90 transition-opacity shrink-0"
-            >
-              Fill
-            </button>
-          </div>
+          )}
 
           {/* Expired Session Banner */}
           {showExpiredBanner && !authError && (
             <div
               role="status"
-              className="flex items-start gap-gutter-sm rounded-2xl border border-amber-300 bg-amber-50 px-gutter-md py-3 text-body-sm text-amber-950"
+              className="flex items-start gap-gutter-sm border border-border-strong bg-surface px-gutter-md py-3 text-body-sm text-ink"
             >
               <Clock
-                className="w-4 h-4 text-amber-600 mt-0.5 shrink-0"
+                className="w-4 h-4 text-accent mt-0.5 shrink-0"
                 aria-hidden="true"
               />
               <span>
@@ -270,7 +257,7 @@ export default function LoginPage() {
                 htmlFor="identifier-input"
                 className="text-label-md font-medium text-light-on-surface"
               >
-                Username or Email
+                Username
               </label>
               <div className="relative flex items-center">
                 <span

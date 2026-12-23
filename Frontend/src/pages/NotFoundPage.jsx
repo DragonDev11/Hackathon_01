@@ -110,7 +110,7 @@ export default function NotFoundPage() {
 
       {/* Footer */}
       <footer className="text-center text-xs text-light-on-surface-variant">
-        MassarAI • Student Management &amp; Pedagogical Assistant
+        Noqta • Student Management &amp; Pedagogical Assistant
       </footer>
     </div>
   );

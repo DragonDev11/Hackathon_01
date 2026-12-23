@@ -155,6 +155,14 @@ public final class ApiDTOs {
     }
 
     @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PasswordChangeRequest {
+        private String currentPassword;
+        private String newPassword;
+    }
+
+    @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor

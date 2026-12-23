@@ -1,0 +1,207 @@
+/* ==========================================================================
+   Noqta — Sharp Ledger Design Tokens (Light default + Dark mode)
+   Strict rules: border-radius: 0px everywhere, zero glow/shadow/blur,
+   strict 4-role cohesive palette.
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  /* 4-Role Core Palette (Light Mode — matches image_light.jpg) */
+  --bg-canvas: #f4f6f7;
+  --bg-surface: #ffffff;
+  --bg-rail: #f8f9fa;
+  --bg-subtle: #eef1f3;
+  --ink-primary: #111827;
+  --ink-muted: #4b5563;
+  --border-hairline: #cbd5e1;
+  --border-strong: #1f2937;
+  --accent: #0d9488;
+  --accent-ink: #ffffff;
+  --accent-hover: #0f766e;
+
+  /* Inverted button / active toggle */
+  --btn-primary-bg: #111827;
+  --btn-primary-ink: #ffffff;
+  --btn-primary-hover: #1f2937;
+
+  /* Error text strictly hairline/ink-driven (no pastel glow) */
+  --ink-danger: #991b1b;
+  --bg-danger: #ffffff;
+  --border-danger: #991b1b;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* 4-Role Core Palette (Dark Mode) */
+  --bg-canvas: #0e1318;
+  --bg-surface: #151c23;
+  --bg-rail: #11171d;
+  --bg-subtle: #1c252f;
+  --ink-primary: #eef2f6;
+  --ink-muted: #94a3b8;
+  --border-hairline: #2a3644;
+  --border-strong: #475569;
+  --accent: #eef2f6;
+  --accent-ink: #0a0f14;
+  --accent-hover: #94a3b8;
+
+  /* Primary CTA uses accent in dark mode per TASK.md */
+  --btn-primary-bg: #eef2f6;
+  --btn-primary-ink: #0a0f14;
+  --btn-primary-hover: #94a3b8;
+
+  --ink-danger: #f87171;
+  --bg-danger: #151c23;
+  --border-danger: #f87171;
+
+  color-scheme: dark;
+}
+
+/* Global Sharp Ledger Enforcement */
+*,
+*::before,
+*::after {
+  border-radius: 0px !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tabular numbers helper for ledger density */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-rail);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border: 1px solid var(--bg-rail);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted);
+}
+
+/* Clean unboxed numeric inputs in ledger tables */
+.ledger-number-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  background: transparent;
+  color: var(--ink-primary);
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-number-input::-webkit-outer-spin-button,
+.ledger-number-input::-webkit-inner-spin-button {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.ledger-number-input:hover::-webkit-outer-spin-button,
+.ledger-number-input:hover::-webkit-inner-spin-button,
+.ledger-number-input:focus::-webkit-outer-spin-button,
+.ledger-number-input:focus::-webkit-inner-spin-button {
+  opacity: 1;
+}
+
+.ledger-number-input:hover {
+  border-color: var(--border-hairline);
+  background: var(--bg-rail);
+}
+
+.ledger-number-input:focus {
+  outline: none;
+  border-color: var(--ink-primary);
+  background: var(--bg-surface);
+}
+
+/* Sharp square checkbox */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+input[type="checkbox"]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  transform: scale(0);
+  background-color: var(--accent);
+}
+
+input[type="checkbox"]:checked {
+  border-color: var(--ink-primary);
+}
+
+input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+/* Sharp flat range sliders */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: var(--border-hairline);
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 16px;
+  background: var(--ink-primary);
+  border: 1px solid var(--bg-surface);
+  cursor: pointer;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 16px;
+  background: var(--ink-primary);
+  border: 1px solid var(--bg-surface);
+  border-radius: 0px;
+  cursor: pointer;
+}
+
+/* Disable legacy ambient/glow utilities cleanly */
+.bg-geometric-grid {
+  background-image:
+    linear-gradient(to right, var(--border-hairline) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-hairline) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.25;
+}
+
+.bg-emerald-ambient {
+  background: none !important;
+}

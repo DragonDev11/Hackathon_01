@@ -1,4 +1,5 @@
 stud/app/AppApplicationTests.class
 stud/app/GradingServiceTest.class
-stud/app/DtoSerializationTest.class
+stud/app/GeminiAiServiceTest.class
 stud/app/PasswordUtilTest.class
+stud/app/DtoSerializationTest.class

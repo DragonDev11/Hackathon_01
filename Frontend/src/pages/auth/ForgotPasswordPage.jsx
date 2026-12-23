@@ -67,7 +67,7 @@ export default function ForgotPasswordPage() {
     <main className="min-h-screen grid grid-cols-1 lg:grid-cols-[55%_45%] font-['Instrument_Sans',system-ui,sans-serif] antialiased">
       {/* LEFT PANEL: Visual Showcase */}
       <section
-        aria-label="MassarAI Workspace Security"
+        aria-label="Noqta Workspace Security"
         className="hidden relative overflow-hidden bg-dark-surface-container-lowest text-dark-on-surface sm:flex flex-col justify-between p-page-margin sm:p-gutter-xl lg:p-section"
       >
         <div
@@ -86,7 +86,7 @@ export default function ForgotPasswordPage() {
               <GraduationCap className="w-5 h-5" aria-hidden="true" />
             </div>
             <span className="font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-title-lg font-bold text-dark-on-surface tracking-tight">
-              MassarAI
+              Noqta
             </span>
           </div>
 

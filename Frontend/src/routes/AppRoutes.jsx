@@ -12,6 +12,8 @@ import AppLayout from "../components/AppLayout";
 import DashboardPage from "../pages/dashboard/DashboardPage";
 import ImportExportPage from "../pages/dashboard/ImportExportPage";
 import GradebookPage from "../pages/dashboard/GradebookPage";
+import SemestersSettingsPage from "../pages/dashboard/SemestersSettingsPage";
+import StudentProfilePage from "../pages/dashboard/StudentProfilePage";
 import ChatAIPage from "../pages/dashboard/ChatAIPage";
 import ProfilePage from "../pages/dashboard/ProfilePage";
 import NotFoundPage from "../pages/NotFoundPage";
@@ -37,8 +39,10 @@ export default function AppRoutes() {
       >
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/gradebook" element={<GradebookPage />} />
+        <Route path="/semesters" element={<SemestersSettingsPage />} />
         <Route path="/import-export" element={<ImportExportPage />} />
         <Route path="/import" element={<Navigate to="/import-export" replace />} />
+        <Route path="/students/:id" element={<StudentProfilePage />} />
         <Route path="/chatai" element={<ChatAIPage />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>

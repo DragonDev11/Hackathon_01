@@ -2,6 +2,7 @@ package stud.app.Services;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -64,12 +65,29 @@ public class ExcelIntegrationService {
 
             runPython(List.of(
                 pythonExecutable,
-                Path.of(parserScriptPath).toAbsolutePath().normalize().toString(),
+                resolveScriptPath(parserScriptPath, "Systems/ExcelSystem/Parser/parser.py"),
                 "--input", tempInput.toString(),
                 "--output", tempOutput.toString()
             ));
 
-            return objectMapper.readTree(Files.readString(tempOutput, StandardCharsets.UTF_8));
+            JsonNode parsed = objectMapper.readTree(Files.readString(tempOutput, StandardCharsets.UTF_8));
+            if (parsed instanceof ObjectNode root && root.has("classes")) {
+                int existingCount = 0;
+                for (JsonNode clsNode : root.get("classes")) {
+                    for (JsonNode studentNode : clsNode.path("students")) {
+                        String code = studentNode.path("massarCode").asText("").trim().toUpperCase();
+                        boolean exists = !code.isEmpty() && studentRepo.existsByMassarCodeIgnoreCase(code);
+                        if (studentNode instanceof ObjectNode sObj) {
+                            sObj.put("alreadyExists", exists);
+                        }
+                        if (exists) {
+                            existingCount++;
+                        }
+                    }
+                }
+                root.put("existingInDatabase", existingCount);
+            }
+            return parsed;
         } catch (IOException ex) {
             throw new BadRequestException("Failed to parse Excel document: " + ex.getMessage());
         } finally {
@@ -82,8 +100,10 @@ public class ExcelIntegrationService {
         if (parsedPayload == null || !parsedPayload.has("classes")) {
             throw new BadRequestException("Invalid parsed payload: missing 'classes'.");
         }
+        boolean skipDuplicates = !parsedPayload.has("skipDuplicates") || parsedPayload.path("skipDuplicates").asBoolean(true);
         int createdClasses = 0;
         int importedStudents = 0;
+        int updatedStudents = 0;
         int skippedDuplicates = 0;
 
         for (JsonNode clsNode : parsedPayload.get("classes")) {
@@ -106,7 +126,7 @@ public class ExcelIntegrationService {
 
             for (JsonNode studentNode : clsNode.path("students")) {
                 String code = studentNode.path("massarCode").asText("").trim().toUpperCase();
-                if (code.isEmpty() || studentRepo.existsByMassarCodeIgnoreCase(code)) {
+                if (code.isEmpty()) {
                     skippedDuplicates++;
                     continue;
                 }
@@ -114,15 +134,35 @@ public class ExcelIntegrationService {
                 Gender gender = "MALE".equalsIgnoreCase(genderStr) ? Gender.MALE
                     : ("FEMALE".equalsIgnoreCase(genderStr) ? Gender.FEMALE : null);
                 String dob = textOrNull(studentNode, "birthDate");
-                LocalDate birthDate = dob != null ? LocalDate.parse(dob) : null;
+                LocalDate birthDate = parseDateSafely(dob);
+                String familyName = studentNode.path("familyName").asText("").trim();
+                String firstName = studentNode.path("firstName").asText("").trim();
+                String birthPlace = textOrNull(studentNode, "birthPlace");
+
+                Student existing = studentRepo.findByMassarCodeIgnoreCase(code).orElse(null);
+                if (existing != null) {
+                    if (skipDuplicates) {
+                        skippedDuplicates++;
+                        continue;
+                    }
+                    if (!familyName.isEmpty()) existing.setFamilyName(familyName);
+                    if (!firstName.isEmpty()) existing.setName(firstName);
+                    if (gender != null) existing.setGender(gender);
+                    if (birthDate != null) existing.setBirthDate(birthDate);
+                    if (birthPlace != null) existing.setBirthPlace(birthPlace);
+                    existing.setStudentClass(classEntity);
+                    studentRepo.save(existing);
+                    updatedStudents++;
+                    continue;
+                }
 
                 studentRepo.save(Student.builder()
                     .massarCode(code)
-                    .familyName(studentNode.path("familyName").asText("").trim())
-                    .name(studentNode.path("firstName").asText("").trim())
+                    .familyName(familyName)
+                    .name(firstName)
                     .gender(gender)
                     .birthDate(birthDate)
-                    .birthPlace(textOrNull(studentNode, "birthPlace"))
+                    .birthPlace(birthPlace)
                     .studentClass(classEntity)
                     .archived(false)
                     .build());
@@ -133,6 +173,7 @@ public class ExcelIntegrationService {
         return Map.of(
             "createdClasses", createdClasses,
             "importedStudents", importedStudents,
+            "updatedStudents", updatedStudents,
             "skippedDuplicates", skippedDuplicates
         );
     }
@@ -239,7 +280,7 @@ public class ExcelIntegrationService {
 
             runPython(List.of(
                 pythonExecutable,
-                Path.of(exporterScriptPath).toAbsolutePath().normalize().toString(),
+                resolveScriptPath(exporterScriptPath, "Systems/ExcelSystem/Exporter/exporter.py"),
                 "--input", tempJson.toString(),
                 "--output", tempXlsx.toString()
             ));
@@ -289,6 +330,29 @@ public class ExcelIntegrationService {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new BadRequestException("Interrupted while running ExcelSystem script.");
+        }
+    }
+
+    private String resolveScriptPath(String configured, String repoRelativeFallback) {
+        Path p = Path.of(configured).toAbsolutePath().normalize();
+        if (Files.isRegularFile(p)) {
+            return p.toString();
+        }
+        Path fallback = Path.of(repoRelativeFallback).toAbsolutePath().normalize();
+        if (Files.isRegularFile(fallback)) {
+            return fallback.toString();
+        }
+        return p.toString();
+    }
+
+    private LocalDate parseDateSafely(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (Exception ignored) {
+            return null;
         }
     }
 

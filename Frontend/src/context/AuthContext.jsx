@@ -4,124 +4,220 @@ import {
   useEffect,
   useState,
   useCallback,
+  useMemo,
 } from "react";
-import { loginRequest, verifySessionRequest } from "../api/auth";
+import { api } from "../services/api";
 
-const TOKEN_STORAGE_KEY = "massarai_session_token";
-const ENABLE_DEMO_AUTH = true; // Set to false once FastAPI backend is running
-const DEMO_TOKEN = "massarai_demo_token";
-const DEMO_TEACHER = {
-  id: "demo-1",
-  username: "prof.hmichi",
-  email: "hmichi@school.ma",
-  full_name: "Prof. Nadia Hmichi",
-  role: "teacher",
-};
-
+const SESSION_KEY = "studapp_professor_session";
 const AuthContext = createContext(null);
 
+function normalizeProfessor(prof) {
+  if (!prof) return null;
+  const fullName = [prof.name, prof.familyName].filter(Boolean).join(" ").trim() || prof.username;
+  return {
+    ...prof,
+    fullName,
+    full_name: fullName,
+    email: prof.email || `${prof.username}@studapp.local`,
+    role: "teacher",
+  };
+}
+
+function readStoredSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }) {
-  const [teacher, setTeacher] = useState(null);
-  const [token, setToken] = useState(() =>
-    sessionStorage.getItem(TOKEN_STORAGE_KEY),
-  );
-  const [isCheckingSession, setIsCheckingSession] = useState(Boolean(token));
+  const [teacher, setTeacher] = useState(() => readStoredSession());
+  const [professorProfile, setProfessorProfile] = useState(null);
+  const [isInitialized, setIsInitialized] = useState(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
 
-  const clearSession = useCallback((expired = false) => {
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    setToken(null);
-    setTeacher(null);
-    setSessionExpired(expired);
-    setIsCheckingSession(false);
+  const persistTeacher = useCallback((prof) => {
+    const normalized = normalizeProfessor(prof);
+    setTeacher(normalized);
+    try {
+      if (normalized) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(normalized));
+      } else {
+        sessionStorage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return normalized;
   }, []);
 
-  useEffect(() => {
-    if (!token) return;
+  const refreshProfile = useCallback(
+    async (profId) => {
+      const targetId = profId ?? teacher?.id;
+      const profile = await api.getProfile(targetId);
+      setProfessorProfile(profile);
+      if (profile?.professor) {
+        persistTeacher(profile.professor);
+      }
+      return profile;
+    },
+    [teacher?.id, persistTeacher],
+  );
 
-    // Keep demo session alive across page reloads without calling the backend
-    if (ENABLE_DEMO_AUTH && token === DEMO_TOKEN) {
-      setTeacher(DEMO_TEACHER);
-      setSessionExpired(false);
-      setIsCheckingSession(false);
-      return;
+  useEffect(() => {
+    let cancelled = false;
+
+    async function bootstrap() {
+      try {
+        const status = await api.authStatus();
+        if (cancelled) return;
+        setIsInitialized(Boolean(status?.initialized));
+
+        const stored = readStoredSession();
+        if (stored?.id && status?.initialized) {
+          try {
+            const profile = await api.getProfile(stored.id);
+            if (!cancelled) {
+              setProfessorProfile(profile);
+              persistTeacher(profile.professor);
+              setSessionExpired(false);
+            }
+          } catch (err) {
+            if (!cancelled && err.status === 404) {
+              persistTeacher(null);
+              setProfessorProfile(null);
+              setSessionExpired(true);
+            }
+          }
+        } else if (!status?.initialized && stored) {
+          persistTeacher(null);
+          setProfessorProfile(null);
+        }
+      } catch {
+        // Backend may not be reachable yet; keep UI usable and let login show error
+      } finally {
+        if (!cancelled) setIsCheckingSession(false);
+      }
     }
 
-    let cancelled = false;
-    verifySessionRequest(token)
-      .then((data) => {
-        if (!cancelled) {
-          setTeacher(data.teacher);
-          setSessionExpired(false);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          clearSession(err.code === "SESSION_EXPIRED");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsCheckingSession(false);
-      });
-
+    bootstrap();
     return () => {
       cancelled = true;
     };
-  }, [token, clearSession]);
+  }, [persistTeacher]);
 
-  const login = useCallback(async ({ identifier, password }) => {
-    if (ENABLE_DEMO_AUTH) {
-      const id = identifier.trim().toLowerCase();
-      const validDemo =
-        (id === "prof.hmichi" || id === "hmichi@school.ma") &&
-        password === "Massar@2026";
-
-      if (validDemo) {
-        sessionStorage.setItem(TOKEN_STORAGE_KEY, DEMO_TOKEN);
-        setToken(DEMO_TOKEN);
-        setTeacher(DEMO_TEACHER);
-        setSessionExpired(false);
-        setIsCheckingSession(false);
-        return DEMO_TEACHER;
+  const login = useCallback(
+    async ({ identifier, password }) => {
+      const username = (identifier || "").trim();
+      const data = await api.login({ username, password });
+      if (!data?.authenticated || !data?.professor) {
+        const err = new Error(data?.message || "Invalid username or password.");
+        err.code = "INVALID_CREDENTIALS";
+        throw err;
       }
+      const normalized = persistTeacher(data.professor);
+      setIsInitialized(true);
+      setSessionExpired(false);
+      try {
+        const profile = await api.getProfile(data.professor.id);
+        setProfessorProfile(profile);
+      } catch {
+        // non-blocking
+      }
+      return normalized;
+    },
+    [persistTeacher],
+  );
 
-      const err = new Error(
-        "Invalid credentials. Use prof.hmichi / Massar@2026 for demo mode.",
-      );
-      err.code = "INVALID_CREDENTIALS";
-      throw err;
-    }
+  const register = useCallback(
+    async ({ name, familyName, full_name, username, email, password, subjectName, gender }) => {
+      let resolvedFirst = (name || "").trim();
+      let resolvedFamily = (familyName || "").trim();
+      if ((!resolvedFirst || !resolvedFamily) && full_name) {
+        const parts = full_name.trim().split(/\s+/);
+        resolvedFirst = resolvedFirst || parts[0] || "Teacher";
+        resolvedFamily = resolvedFamily || parts.slice(1).join(" ") || resolvedFirst;
+      }
+      const resolvedUsername = (username || email || "").trim();
+      const data = await api.register({
+        name: resolvedFirst,
+        familyName: resolvedFamily,
+        username: resolvedUsername,
+        password,
+        subjectName: subjectName || undefined,
+        gender: gender || undefined,
+      });
+      const normalized = persistTeacher(data.professor);
+      setIsInitialized(true);
+      setSessionExpired(false);
+      try {
+        const profile = await api.getProfile(data.professor.id);
+        setProfessorProfile(profile);
+      } catch {
+        // non-blocking
+      }
+      return normalized;
+    },
+    [persistTeacher],
+  );
 
-    const data = await loginRequest({ identifier, password });
-    // Store only the signed session token—never store passwords
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, data.access_token);
-    setToken(data.access_token);
-    setTeacher(data.teacher);
-    setSessionExpired(false);
-    return data.teacher;
-  }, []);
+  const completeOnboarding = useCallback(
+    async (payload) => {
+      const data = await api.completeOnboarding(payload);
+      const normalized = persistTeacher(data.professor);
+      setIsInitialized(true);
+      setSessionExpired(false);
+      try {
+        const profile = await api.getProfile(data.professor.id);
+        setProfessorProfile(profile);
+      } catch {
+        // non-blocking
+      }
+      return normalized;
+    },
+    [persistTeacher],
+  );
 
   const logout = useCallback(() => {
-    clearSession(false);
-  }, [clearSession]);
+    persistTeacher(null);
+    setProfessorProfile(null);
+    setSessionExpired(false);
+  }, [persistTeacher]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        teacher,
-        user: teacher, // alias so components reading user or teacher both work
-        token,
-        isAuthenticated: Boolean(token && teacher),
-        isCheckingSession,
-        sessionExpired,
-        clearExpiredFlag: () => setSessionExpired(false),
-        login,
-        logout,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      teacher,
+      user: teacher,
+      professorProfile,
+      isInitialized,
+      isAuthenticated: Boolean(teacher?.id),
+      isCheckingSession,
+      sessionExpired,
+      clearExpiredFlag: () => setSessionExpired(false),
+      login,
+      register,
+      completeOnboarding,
+      refreshProfile,
+      logout,
+    }),
+    [
+      teacher,
+      professorProfile,
+      isInitialized,
+      isCheckingSession,
+      sessionExpired,
+      login,
+      register,
+      completeOnboarding,
+      refreshProfile,
+      logout,
+    ],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

@@ -17,8 +17,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 const PASSWORD_RULES = [
   {
     id: "length",
@@ -48,7 +46,8 @@ export default function RegisterPage() {
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [subjectName, setSubjectName] = useState("Physics & Chemistry");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -81,15 +80,15 @@ export default function RegisterPage() {
   const validate = () => {
     const errors = {};
     const trimmedName = fullName.trim();
-    const trimmedEmail = email.trim();
+    const trimmedUsername = username.trim();
 
     if (!trimmedName) {
       errors.fullName = "Full name is required.";
     }
-    if (!trimmedEmail) {
-      errors.email = "School email is required.";
-    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
-      errors.email = "Please enter a valid email address.";
+    if (!trimmedUsername) {
+      errors.username = "Username is required.";
+    } else if (trimmedUsername.length < 3) {
+      errors.username = "Username must be at least 3 characters.";
     }
     if (!password) {
       errors.password = "Password is required.";
@@ -115,13 +114,12 @@ export default function RegisterPage() {
 
     setIsSubmitting(true);
     try {
-      if (typeof register === "function") {
-        await register({
-          full_name: fullName.trim(),
-          email: email.trim(),
-          password,
-        });
-      }
+      await register({
+        full_name: fullName.trim(),
+        username: username.trim(),
+        subjectName: subjectName.trim() || undefined,
+        password,
+      });
       navigate("/dashboard", { replace: true });
     } catch (err) {
       setFormError(
@@ -136,7 +134,7 @@ export default function RegisterPage() {
     <main className="min-h-screen grid grid-cols-1 lg:grid-cols-[55%_45%] font-['Instrument_Sans',system-ui,sans-serif] antialiased">
       {/* LEFT PANEL: Visual Showcase */}
       <section
-        aria-label="MassarAI Workspace Overview"
+        aria-label="Noqta Workspace Overview"
         className="hidden relative overflow-hidden bg-dark-surface-container-lowest text-dark-on-surface sm:flex flex-col justify-between p-page-margin sm:p-gutter-xl lg:p-section"
       >
         <div
@@ -155,7 +153,7 @@ export default function RegisterPage() {
               <GraduationCap className="w-5 h-5" aria-hidden="true" />
             </div>
             <span className="font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-title-lg font-bold text-dark-on-surface tracking-tight">
-              MassarAI
+              Noqta
             </span>
           </div>
 
@@ -241,7 +239,7 @@ export default function RegisterPage() {
               Create your account
             </h2>
             <p className="text-body-md text-light-on-surface-variant text-pretty">
-              Register with your official school email to set up your MassarAI
+              Register with your official school email to set up your Noqta
               teacher workspace.
             </p>
           </header>
@@ -309,13 +307,13 @@ export default function RegisterPage() {
               )}
             </div>
 
-            {/* 2. School Email */}
+            {/* 2. Username */}
             <div className="flex flex-col gap-gutter-xs w-full">
               <label
-                htmlFor="email-input"
+                htmlFor="username-input"
                 className="text-label-md font-medium text-light-on-surface"
               >
-                School Email
+                Username
               </label>
               <div className="relative flex items-center">
                 <span
@@ -325,33 +323,52 @@ export default function RegisterPage() {
                   <Mail className="w-4 h-4" />
                 </span>
                 <input
-                  id="email-input"
-                  type="email"
-                  name="email"
-                  inputMode="email"
-                  autoComplete="email"
+                  id="username-input"
+                  type="text"
+                  name="username"
+                  autoComplete="username"
                   required
                   disabled={isSubmitting}
-                  value={email}
+                  value={username}
                   onChange={(e) => {
-                    setEmail(e.target.value);
-                    clearFieldError("email");
+                    setUsername(e.target.value);
+                    clearFieldError("username");
                   }}
-                  onBlur={() => setEmail((val) => val.trim())}
-                  placeholder="teacher@school.ma"
-                  aria-invalid={Boolean(fieldErrors.email)}
+                  onBlur={() => setUsername((val) => val.trim())}
+                  placeholder="prof.hmichi"
+                  aria-invalid={Boolean(fieldErrors.username)}
                   className={`w-full pl-10 pr-gutter-md py-3 rounded-2xl border bg-light-surface text-light-on-surface text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:ring-1 transition-colors duration-state-change ease-state-change disabled:bg-light-surface-container-low disabled:text-light-outline ${
-                    fieldErrors.email
+                    fieldErrors.username
                       ? "border-light-error focus:border-light-error focus:ring-light-error"
                       : "border-light-outline-variant focus:border-light-primary focus:ring-light-primary"
                   }`}
                 />
               </div>
-              {fieldErrors.email && (
+              {fieldErrors.username && (
                 <span className="text-label-sm text-light-error">
-                  {fieldErrors.email}
+                  {fieldErrors.username}
                 </span>
               )}
+            </div>
+
+            {/* 2b. Subject */}
+            <div className="flex flex-col gap-gutter-xs w-full">
+              <label
+                htmlFor="subject-input"
+                className="text-label-md font-medium text-light-on-surface"
+              >
+                Subject Taught
+              </label>
+              <input
+                id="subject-input"
+                type="text"
+                name="subjectName"
+                disabled={isSubmitting}
+                value={subjectName}
+                onChange={(e) => setSubjectName(e.target.value)}
+                placeholder="e.g. Mathematics, Physics & Chemistry"
+                className="w-full px-gutter-md py-3 rounded-2xl border border-light-outline-variant bg-light-surface text-light-on-surface text-body-md placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-1 focus:ring-light-primary"
+              />
             </div>
 
             {/* 3. Password + Live Rules */}

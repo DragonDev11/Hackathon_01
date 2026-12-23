@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useOutletContext, useNavigate } from "react-router-dom";
+import { useOutletContext, useNavigate, Link } from "react-router-dom";
 import {
   User,
   Building2,
@@ -12,41 +12,22 @@ import {
   Check,
   X,
   Save,
-  RotateCcw,
   LogOut,
   CheckCircle2,
   GraduationCap,
   AlertTriangle,
+  Plus,
+  Pencil,
+  Trash2,
+  SlidersHorizontal,
 } from "lucide-react";
+import { api } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import { useClassData } from "../../context/ClassDataContext";
 
-const PROFILE_STORAGE_KEY = "massarai_teacher_profile";
 const PREFS_STORAGE_KEY = "massarai_teacher_prefs";
 
-const DEFAULT_PROFILE = {
-  fullName: "Prof. Nadia Hmichi",
-  email: "hmichi@school.ma",
-  username: "prof.hmichi",
-  teacherId: "T-MA-20481",
-  school: "Lycée Qualifiant Ibn Sina",
-  academy: "AREF Béni Mellal-Khénifra",
-  city: "Khouribga",
-  subject: "Physics & Chemistry",
-  academicYear: "2026 / 2027",
-  classes: ["2BAC PC1", "1BAC SE2", "TC S1"],
-};
-
-const DEFAULT_PREFS = {
-  examCount: 1,
-  atRiskThreshold: 10.0,
-  honorThreshold: 14.0,
-  iaWeights: {
-    participation: 5,
-    behavior: 5,
-    absence: 5,
-    notebook: 5,
-  },
+const DEFAULT_AI_PREFS = {
   aiLanguage: "FR",
   aiTone: "Formal Massar",
   autoGroundClassStats: true,
@@ -55,20 +36,9 @@ const DEFAULT_PREFS = {
 
 const TABS = [
   { id: "profile", label: "Profile & School", Icon: User },
-  { id: "grading", label: "Massar Grading", Icon: Sliders },
+  { id: "grading", label: "Grading Defaults", Icon: Sliders },
   { id: "security", label: "Security", Icon: ShieldCheck },
   { id: "ai", label: "AI Preferences", Icon: Sparkles },
-];
-
-const SUBJECT_OPTIONS = [
-  "Physics & Chemistry",
-  "Mathematics",
-  "Life & Earth Sciences (SVT)",
-  "Computer Science",
-  "French",
-  "Arabic",
-  "English",
-  "Philosophy",
 ];
 
 const AI_LANGUAGES = [
@@ -118,39 +88,54 @@ function evaluatePassword(pw) {
 export default function ProfilePage() {
   const outlet = useOutletContext() || {};
   const setHeaderActions = outlet.setHeaderActions;
-  const { user, logout } = useAuth() || {};
-  const { resetDemoData } = useClassData();
+  const { user, professorProfile, refreshProfile, logout } = useAuth() || {};
+  const { classes, gradingConfig, refreshAcademic, refreshClasses } =
+    useClassData();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState("profile");
   const [toast, setToast] = useState(null);
+  const [saving, setSaving] = useState(false);
 
-  const [profile, setProfile] = useState(() => {
-    try {
-      const saved = localStorage.getItem(PROFILE_STORAGE_KEY);
-      if (saved) return { ...DEFAULT_PROFILE, ...JSON.parse(saved) };
-    } catch {
-      // ignore storage errors
-    }
-    return {
-      ...DEFAULT_PROFILE,
-      fullName: user?.name || user?.fullName || DEFAULT_PROFILE.fullName,
-      email: user?.email || DEFAULT_PROFILE.email,
-    };
+  // Profile & school form
+  const [form, setForm] = useState({
+    name: "",
+    familyName: "",
+    subjectName: "",
+    gender: "MALE",
+    schoolName: "",
+    academy: "",
+    province: "",
+    municipality: "",
+    city: "",
   });
+  const [dirty, setDirty] = useState(false);
 
-  const [prefs, setPrefs] = useState(() => {
+  // Grading defaults
+  const [passingGrade, setPassingGrade] = useState(10);
+  const [activityWeight, setActivityWeight] = useState(50);
+  const [examWeightPercent, setExamWeightPercent] = useState(50);
+
+  // Class CRUD
+  const [newClassName, setNewClassName] = useState("");
+  const [newClassLevel, setNewClassLevel] = useState("");
+  const [editingClassId, setEditingClassId] = useState(null);
+  const [editClassName, setEditClassName] = useState("");
+  const [editClassLevel, setEditClassLevel] = useState("");
+  const [classError, setClassError] = useState(null);
+
+  // AI prefs (local)
+  const [aiPrefs, setAiPrefs] = useState(() => {
     try {
       const saved = localStorage.getItem(PREFS_STORAGE_KEY);
-      if (saved) return { ...DEFAULT_PREFS, ...JSON.parse(saved) };
+      if (saved) return { ...DEFAULT_AI_PREFS, ...JSON.parse(saved) };
     } catch {
-      // ignore storage errors
+      // ignore
     }
-    return DEFAULT_PREFS;
+    return DEFAULT_AI_PREFS;
   });
 
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-
+  // Password state
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -158,6 +143,37 @@ export default function ProfilePage() {
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [passwordStatus, setPasswordStatus] = useState(null);
+
+  const showToast = useCallback((message, tone = "success") => {
+    setToast({ message, tone });
+    setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  useEffect(() => {
+    const prof = professorProfile?.professor || user;
+    const school = professorProfile?.school || {};
+    if (prof) {
+      setForm({
+        name: prof.name || "",
+        familyName: prof.familyName || "",
+        subjectName: prof.subjectName || "",
+        gender: prof.gender || "MALE",
+        schoolName: school.name || "",
+        academy: school.academy || "",
+        province: school.province || "",
+        municipality: school.municipality || "",
+        city: school.city || "",
+      });
+    }
+  }, [professorProfile, user]);
+
+  useEffect(() => {
+    if (gradingConfig) {
+      setPassingGrade(Number(gradingConfig.passingGrade ?? 10));
+      setActivityWeight(Number(gradingConfig.activityWeight ?? 50));
+      setExamWeightPercent(Number(gradingConfig.examWeightPercent ?? 50));
+    }
+  }, [gradingConfig]);
 
   const passwordRules = useMemo(
     () => evaluatePassword(newPassword),
@@ -167,92 +183,67 @@ export default function ProfilePage() {
   const passwordsMatch =
     newPassword.length > 0 && newPassword === confirmPassword;
 
-  const iaTotalWeight =
-    Number(prefs.iaWeights.participation) +
-    Number(prefs.iaWeights.behavior) +
-    Number(prefs.iaWeights.absence) +
-    Number(prefs.iaWeights.notebook);
+  const fullName = [form.name, form.familyName].filter(Boolean).join(" ").trim() || user?.username || "Teacher";
+  const initials =
+    fullName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0])
+      .join("")
+      .toUpperCase() || "TR";
 
-  const initials = useMemo(() => {
-    const cleaned = profile.fullName.replace(/^Prof\.?\s*/i, "").trim();
-    const parts = cleaned.split(/\s+/);
-    return ((parts[0]?.[0] || "N") + (parts[1]?.[0] || "H")).toUpperCase();
-  }, [profile.fullName]);
-
-  const showToast = useCallback((message, tone = "success") => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 2600);
-  }, []);
-
-  const handleSaveAll = useCallback(() => {
-    if (iaTotalWeight !== 20) {
-      showToast("Integrated Activities weights must total 20/20.", "error");
-      setActiveTab("grading");
-      return;
-    }
+  const handleSaveAll = useCallback(async () => {
+    setSaving(true);
     try {
-      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
-    } catch {
-      // ignore storage quota issues
+      if (user?.id) {
+        await api.updateProfile(user.id, {
+          name: form.name.trim(),
+          familyName: form.familyName.trim(),
+          gender: form.gender || null,
+          subjectName: form.subjectName.trim(),
+          schoolName: form.schoolName.trim(),
+          academy: form.academy.trim() || null,
+          province: form.province.trim() || null,
+          municipality: form.municipality.trim() || null,
+          city: form.city.trim() || null,
+        });
+        await refreshProfile(user.id);
+      }
+      if (gradingConfig) {
+        const aw = Math.max(0, Math.min(100, Number(activityWeight) || 0));
+        const ew = Math.max(0, Math.min(100 - aw, Number(examWeightPercent) || 0));
+        await api.updateGradingConfig({
+          ...gradingConfig,
+          passingGrade: Math.max(0, Math.min(20, Number(passingGrade) || 10)),
+          activityWeight: aw,
+          examWeightPercent: ew,
+        });
+        await refreshAcademic();
+      }
+      try {
+        localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(aiPrefs));
+      } catch {
+        // ignore
+      }
+      setDirty(false);
+      showToast("Profile, school, and grading defaults saved to PostgreSQL.");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setSaving(false);
     }
-    setHasUnsavedChanges(false);
-    showToast("Profile & MassarAI preferences saved.");
-  }, [profile, prefs, iaTotalWeight, showToast]);
-
-  const handleResetGradingDefaults = () => {
-    setPrefs((prev) => ({
-      ...prev,
-      examCount: DEFAULT_PREFS.examCount,
-      atRiskThreshold: DEFAULT_PREFS.atRiskThreshold,
-      honorThreshold: DEFAULT_PREFS.honorThreshold,
-      iaWeights: { ...DEFAULT_PREFS.iaWeights },
-    }));
-    setHasUnsavedChanges(true);
-    showToast("Restored official Massar grading defaults.");
-  };
-
-  const handleResetDemoClasses = () => {
-    resetDemoData();
-    showToast("All class rosters reset to clean demo data.");
-  };
-
-  const handlePasswordSubmit = (e) => {
-    e.preventDefault();
-    if (!currentPassword.trim()) {
-      setPasswordStatus({
-        type: "error",
-        text: "Enter your current password first.",
-      });
-      return;
-    }
-    if (!allPasswordRulesMet) {
-      setPasswordStatus({
-        type: "error",
-        text: "New password does not meet all 5 CDC security rules.",
-      });
-      return;
-    }
-    if (!passwordsMatch) {
-      setPasswordStatus({
-        type: "error",
-        text: "Password confirmation does not match.",
-      });
-      return;
-    }
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setPasswordStatus({
-      type: "success",
-      text: "Password updated locally for this demo session.",
-    });
-  };
-
-  const handleSignOut = () => {
-    logout?.();
-    navigate("/login", { replace: true });
-  };
+  }, [
+    user?.id,
+    form,
+    gradingConfig,
+    passingGrade,
+    activityWeight,
+    examWeightPercent,
+    aiPrefs,
+    refreshProfile,
+    refreshAcademic,
+    showToast,
+  ]);
 
   useEffect(() => {
     if (!setHeaderActions) return;
@@ -260,44 +251,115 @@ export default function ProfilePage() {
       <button
         type="button"
         onClick={handleSaveAll}
-        className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-all shadow-sm ${
-          hasUnsavedChanges
+        disabled={saving}
+        className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-all shadow-sm disabled:opacity-50 ${
+          dirty
             ? "bg-light-primary text-light-on-primary hover:bg-light-primary-container"
             : "border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container-low"
         }`}
       >
         <Save className="h-4 w-4" />
-        <span>{hasUnsavedChanges ? "Save Changes" : "Saved"}</span>
+        <span>{saving ? "Saving..." : dirty ? "Save Changes" : "Saved"}</span>
       </button>,
     );
     return () => setHeaderActions(null);
-  }, [setHeaderActions, handleSaveAll, hasUnsavedChanges]);
+  }, [setHeaderActions, handleSaveAll, saving, dirty]);
 
-  const updateProfileField = (field, value) => {
-    setProfile((prev) => ({ ...prev, [field]: value }));
-    setHasUnsavedChanges(true);
+  const handleCreateClass = async (e) => {
+    e.preventDefault();
+    if (!newClassName.trim()) return;
+    setClassError(null);
+    try {
+      await api.createClass({
+        name: newClassName.trim(),
+        level: newClassLevel.trim() || null,
+        schoolId: professorProfile?.school?.id || null,
+      });
+      setNewClassName("");
+      setNewClassLevel("");
+      await refreshClasses();
+      if (user?.id) await refreshProfile(user.id);
+      showToast("Class created.");
+    } catch (err) {
+      setClassError(err.message);
+    }
   };
 
-  const updatePrefField = (field, value) => {
-    setPrefs((prev) => ({ ...prev, [field]: value }));
-    setHasUnsavedChanges(true);
+  const handleSaveClassEdit = async (clsId) => {
+    setClassError(null);
+    try {
+      await api.updateClass(clsId, {
+        name: editClassName.trim(),
+        level: editClassLevel.trim() || null,
+      });
+      setEditingClassId(null);
+      await refreshClasses();
+      showToast("Class updated.");
+    } catch (err) {
+      setClassError(err.message);
+    }
   };
 
-  const updateIaWeight = (key, value) => {
-    const num = Math.max(0, Math.min(20, Number(value) || 0));
-    setPrefs((prev) => ({
-      ...prev,
-      iaWeights: { ...prev.iaWeights, [key]: num },
-    }));
-    setHasUnsavedChanges(true);
+  const handleDeleteClass = async (cls) => {
+    setClassError(null);
+    try {
+      await api.deleteClass(cls.id);
+      await refreshClasses();
+      if (user?.id) await refreshProfile(user.id);
+      showToast(`Deleted class "${cls.name}".`);
+    } catch (err) {
+      setClassError(err.message);
+    }
   };
+
+  const handlePasswordSubmit = async (e) => {
+    e.preventDefault();
+    setPasswordStatus(null);
+    if (!currentPassword.trim()) {
+      setPasswordStatus({ type: "error", text: "Enter your current password." });
+      return;
+    }
+    if (!allPasswordRulesMet) {
+      setPasswordStatus({
+        type: "error",
+        text: "New password does not meet all 5 security rules.",
+      });
+      return;
+    }
+    if (!passwordsMatch) {
+      setPasswordStatus({ type: "error", text: "Passwords do not match." });
+      return;
+    }
+    try {
+      await api.changePassword(user.id, {
+        currentPassword,
+        newPassword,
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordStatus({
+        type: "success",
+        text: "Password updated securely with PBKDF2-HMAC-SHA256 in PostgreSQL.",
+      });
+    } catch (err) {
+      setPasswordStatus({ type: "error", text: err.message });
+    }
+  };
+
+  const handleSignOut = () => {
+    logout?.();
+    navigate("/login", { replace: true });
+  };
+
+  const totalStudents = classes.reduce((sum, c) => sum + (c.studentCount || 0), 0);
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-light-background px-4 sm:px-6 lg:px-8 py-6">
       <div className="mx-auto max-w-5xl space-y-6">
         {toast && (
           <div
-            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium shadow-lg border ${
+            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-semibold shadow-lg border ${
               toast.tone === "error"
                 ? "bg-light-error-container text-light-on-error-container border-light-error/30"
                 : "bg-dark-surface-container-lowest text-dark-on-surface border-dark-primary/40"
@@ -312,6 +374,7 @@ export default function ProfilePage() {
           </div>
         )}
 
+        {/* Dark Header Hero */}
         <section className="relative overflow-hidden rounded-2xl bg-dark-surface-container-lowest border border-dark-outline-variant/70 p-6 text-dark-on-surface shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="flex items-center gap-4">
@@ -321,50 +384,41 @@ export default function ProfilePage() {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-headline text-xl font-bold text-dark-on-surface">
-                    {profile.fullName}
+                    {fullName}
                   </h2>
                   <span className="rounded-xl bg-dark-secondary-container px-2.5 py-0.5 font-mono text-[11px] font-semibold text-dark-primary">
-                    {profile.teacherId}
+                    @{user?.username}
                   </span>
                 </div>
                 <p className="text-sm text-dark-on-surface-variant">
-                  {profile.subject} • {profile.school}, {profile.city}
+                  {form.subjectName || "Subject not set"} •{" "}
+                  {form.schoolName || "School not set"}
+                  {form.city ? `, ${form.city}` : ""}
                 </p>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {profile.classes.map((cls) => (
-                    <span
-                      key={cls}
-                      className="inline-flex items-center gap-1 rounded-xl bg-dark-surface-container px-2.5 py-1 font-mono text-[11px] text-dark-on-surface"
-                    >
-                      <GraduationCap className="h-3 w-3 text-dark-primary" />
-                      {cls}
-                    </span>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-dark-primary">
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-dark-surface-container px-2.5 py-1">
+                    <GraduationCap className="h-3 w-3" />
+                    {classes.length} class(es)
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-dark-surface-container px-2.5 py-1 text-dark-on-surface">
+                    {totalStudents} active student(s)
+                  </span>
                 </div>
               </div>
             </div>
 
-            <div className="flex sm:flex-col items-start sm:items-end gap-2">
-              <button
-                type="button"
-                onClick={handleResetDemoClasses}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-dark-surface-container px-3.5 py-2 text-xs font-semibold text-dark-primary hover:bg-dark-secondary-container transition-colors"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Demo Data
-              </button>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-dark-outline-variant px-3.5 py-2 text-xs font-semibold text-dark-on-surface-variant hover:border-dark-tertiary hover:text-dark-tertiary transition-colors"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Sign Out
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 self-start rounded-2xl border border-dark-outline-variant px-3.5 py-2 text-xs font-semibold text-dark-on-surface-variant hover:border-dark-tertiary hover:text-dark-tertiary transition-colors"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
           </div>
         </section>
 
+        {/* Tabs */}
         <div className="flex flex-wrap gap-2 border-b border-light-outline-variant/70 pb-3">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
@@ -376,7 +430,7 @@ export default function ProfilePage() {
                 className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-all ${
                   active
                     ? "bg-light-primary text-light-on-primary shadow-sm"
-                    : "bg-light-surface border border-light-outline-variant/70 text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low"
+                    : "bg-light-surface border border-light-outline-variant/70 text-light-on-surface-variant hover:text-light-on-surface"
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -386,286 +440,311 @@ export default function ProfilePage() {
           })}
         </div>
 
+        {/* Tab 1: Profile, School & Class CRUD */}
         {activeTab === "profile" && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-5 shadow-xs">
-              <div>
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-4 shadow-xs">
                 <h3 className="font-headline text-base font-bold text-light-on-surface">
                   Teacher Information
                 </h3>
-                <p className="text-xs text-light-on-surface-variant mt-0.5">
-                  Used on exported Massar Excel sheets and parent
-                  communications.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    value={profile.fullName}
-                    onChange={(e) =>
-                      updateProfileField("fullName", e.target.value)
-                    }
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
-                    School Email
-                  </label>
-                  <input
-                    type="email"
-                    value={profile.email}
-                    onChange={(e) =>
-                      updateProfileField("email", e.target.value)
-                    }
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
-                    Primary Subject
-                  </label>
-                  <select
-                    value={profile.subject}
-                    onChange={(e) =>
-                      updateProfileField("subject", e.target.value)
-                    }
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  >
-                    {SUBJECT_OPTIONS.map((subj) => (
-                      <option key={subj} value={subj}>
-                        {subj}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
-                    Massar Username
-                  </label>
-                  <input
-                    type="text"
-                    value={profile.username}
-                    onChange={(e) =>
-                      updateProfileField("username", e.target.value)
-                    }
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 font-mono text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-4 shadow-xs">
-              <div className="flex items-center gap-2">
-                <Building2 className="h-4 w-4 text-light-primary" />
-                <h3 className="font-headline text-base font-bold text-light-on-surface">
-                  Establishment
-                </h3>
-              </div>
-
-              <div className="space-y-3.5">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
-                    School / Lycée Name
-                  </label>
-                  <input
-                    type="text"
-                    value={profile.school}
-                    onChange={(e) =>
-                      updateProfileField("school", e.target.value)
-                    }
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
-                    Regional Academy (AREF)
-                  </label>
-                  <input
-                    type="text"
-                    value={profile.academy}
-                    onChange={(e) =>
-                      updateProfileField("academy", e.target.value)
-                    }
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
-                    City
-                  </label>
-                  <input
-                    type="text"
-                    value={profile.city}
-                    onChange={(e) => updateProfileField("city", e.target.value)}
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === "grading" && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-6 shadow-xs">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h3 className="font-headline text-base font-bold text-light-on-surface">
-                    Integrated Activities (IA) Normalization Caps
-                  </h3>
-                  <p className="text-xs text-light-on-surface-variant mt-0.5">
-                    Participation scales positively; Behavior, Absence, and
-                    Notebook apply inverse penalties. Total must equal 20/20.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleResetGradingDefaults}
-                  className="inline-flex items-center gap-1.5 rounded-2xl border border-light-outline-variant px-3 py-1.5 text-xs font-semibold text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Defaults
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  {
-                    key: "participation",
-                    label: "Participation (P)",
-                    type: "Positive",
-                  },
-                  { key: "behavior", label: "Behavior (B)", type: "Inverse" },
-                  { key: "absence", label: "Absence (A)", type: "Inverse" },
-                  { key: "notebook", label: "Notebook (N)", type: "Inverse" },
-                ].map((item) => (
-                  <div
-                    key={item.key}
-                    className="rounded-2xl border border-light-outline-variant/70 bg-light-surface-container-low p-3.5 space-y-2"
-                  >
-                    <div className="text-xs font-semibold text-light-on-surface">
-                      {item.label}
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                      First Name
+                    </label>
                     <input
-                      type="number"
-                      min="0"
-                      max="20"
-                      value={prefs.iaWeights[item.key]}
-                      onChange={(e) => updateIaWeight(item.key, e.target.value)}
-                      className="w-full rounded-xl border border-light-outline-variant bg-light-surface px-3 py-1.5 font-mono tabular-nums text-sm font-bold text-light-on-surface focus:border-light-primary outline-none"
+                      type="text"
+                      value={form.name}
+                      onChange={(e) => {
+                        setForm({ ...form, name: e.target.value });
+                        setDirty(true);
+                      }}
+                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
                     />
-                    <div className="text-[10px] font-mono text-light-on-surface-variant">
-                      {item.type} • max /{prefs.iaWeights[item.key]}
-                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                      Family Name
+                    </label>
+                    <input
+                      type="text"
+                      value={form.familyName}
+                      onChange={(e) => {
+                        setForm({ ...form, familyName: e.target.value });
+                        setDirty(true);
+                      }}
+                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                      Subject Taught
+                    </label>
+                    <input
+                      type="text"
+                      value={form.subjectName}
+                      onChange={(e) => {
+                        setForm({ ...form, subjectName: e.target.value });
+                        setDirty(true);
+                      }}
+                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                      Gender
+                    </label>
+                    <select
+                      value={form.gender}
+                      onChange={(e) => {
+                        setForm({ ...form, gender: e.target.value });
+                        setDirty(true);
+                      }}
+                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                    >
+                      <option value="MALE">Male</option>
+                      <option value="FEMALE">Female</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-3.5 shadow-xs">
+                <div className="flex items-center gap-2">
+                  <Building2 className="h-4 w-4 text-light-primary" />
+                  <h3 className="font-headline text-base font-bold text-light-on-surface">
+                    School / Establishment
+                  </h3>
+                </div>
+                {[
+                  { key: "schoolName", label: "School Name" },
+                  { key: "academy", label: "Academy (AREF)" },
+                  { key: "province", label: "Province" },
+                  { key: "city", label: "City" },
+                ].map((f) => (
+                  <div key={f.key} className="space-y-1">
+                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                      {f.label}
+                    </label>
+                    <input
+                      type="text"
+                      value={form[f.key]}
+                      onChange={(e) => {
+                        setForm({ ...form, [f.key]: e.target.value });
+                        setDirty(true);
+                      }}
+                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 text-sm outline-none focus:border-light-primary"
+                    />
                   </div>
                 ))}
               </div>
-
-              <div
-                className={`flex items-center justify-between rounded-2xl px-4 py-3 text-xs font-semibold ${
-                  iaTotalWeight === 20
-                    ? "bg-light-secondary-container/70 text-light-on-secondary-container"
-                    : "bg-light-error-container text-light-on-error-container"
-                }`}
-              >
-                <span>Integrated Activities Total Cap (IA_T)</span>
-                <span className="font-mono tabular-nums text-sm">
-                  {iaTotalWeight} / 20
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-light-outline-variant/60">
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs font-semibold">
-                    <span className="text-light-on-surface-variant">
-                      At-Risk Alert Threshold
-                    </span>
-                    <span className="font-mono tabular-nums text-light-error">
-                      &lt; {prefs.atRiskThreshold.toFixed(1)}/20
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="8"
-                    max="12"
-                    step="0.5"
-                    value={prefs.atRiskThreshold}
-                    onChange={(e) =>
-                      updatePrefField("atRiskThreshold", Number(e.target.value))
-                    }
-                    className="w-full accent-light-primary"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs font-semibold">
-                    <span className="text-light-on-surface-variant">
-                      Distinction / Honor Threshold
-                    </span>
-                    <span className="font-mono tabular-nums text-light-primary">
-                      &ge; {prefs.honorThreshold.toFixed(1)}/20
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="12"
-                    max="18"
-                    step="0.5"
-                    value={prefs.honorThreshold}
-                    onChange={(e) =>
-                      updatePrefField("honorThreshold", Number(e.target.value))
-                    }
-                    className="w-full accent-light-primary"
-                  />
-                </div>
-              </div>
             </div>
 
-            <div className="rounded-2xl bg-dark-surface-container-lowest p-6 text-dark-on-surface border border-dark-outline-variant/60 space-y-4">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-dark-primary">
-                <Sliders className="h-3.5 w-3.5" />
-                Active /20 Formula
-              </span>
-              <div className="rounded-xl bg-dark-surface-container-low p-3.5 font-mono text-xs space-y-2 text-dark-on-surface">
-                <p>E_T = (OE + IE) / 2</p>
-                <p>IA_T = P + B + A + N</p>
-                <p className="text-dark-primary font-bold">
-                  GPA = (IA_T + &Sigma;E_T) / (n + 1)
-                </p>
+            {/* Classes Management CRUD */}
+            <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-headline text-base font-bold text-light-on-surface">
+                    Classes Taught ({classes.length})
+                  </h3>
+                  <p className="text-xs text-light-on-surface-variant">
+                    Create, rename, or remove empty classes. Classes containing students are protected (HTTP 409).
+                  </p>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-dark-on-surface-variant">
-                  Number of Semester Exams (n)
-                </label>
-                <select
-                  value={prefs.examCount}
-                  onChange={(e) =>
-                    updatePrefField("examCount", Number(e.target.value))
-                  }
-                  className="w-full rounded-2xl border border-dark-outline-variant bg-dark-surface-container px-3 py-2 font-mono text-sm text-dark-on-surface outline-none focus:border-dark-primary"
+
+              {classError && (
+                <div className="rounded-xl bg-light-error-container px-3 py-2 text-xs font-semibold text-light-on-error-container">
+                  {classError}
+                </div>
+              )}
+
+              <form onSubmit={handleCreateClass} className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={newClassName}
+                  onChange={(e) => setNewClassName(e.target.value)}
+                  placeholder="Class name (e.g. 3APIC-1)"
+                  className="flex-1 min-w-44 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 text-xs outline-none focus:border-light-primary"
+                />
+                <input
+                  type="text"
+                  value={newClassLevel}
+                  onChange={(e) => setNewClassLevel(e.target.value)}
+                  placeholder="Level (optional)"
+                  className="w-44 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 text-xs outline-none focus:border-light-primary"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded-2xl bg-light-primary px-4 py-2 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container"
                 >
-                  {[1, 2, 3, 4].map((n) => (
-                    <option key={n} value={n}>
-                      n = {n} exam{n > 1 ? "s" : ""} (divisor: {n + 1})
-                    </option>
-                  ))}
-                </select>
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Class
+                </button>
+              </form>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {classes.map((cls) => {
+                  const isEditing = editingClassId === cls.id;
+                  return (
+                    <div
+                      key={cls.id}
+                      className="rounded-2xl border border-light-outline-variant/70 bg-light-surface-container-low p-3 space-y-2"
+                    >
+                      {isEditing ? (
+                        <div className="space-y-2">
+                          <input
+                            type="text"
+                            value={editClassName}
+                            onChange={(e) => setEditClassName(e.target.value)}
+                            className="w-full rounded-xl border border-light-primary bg-light-surface px-2.5 py-1 text-xs outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={editClassLevel}
+                            onChange={(e) => setEditClassLevel(e.target.value)}
+                            placeholder="Level"
+                            className="w-full rounded-xl border border-light-outline-variant bg-light-surface px-2.5 py-1 text-xs outline-none"
+                          />
+                          <div className="flex justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveClassEdit(cls.id)}
+                              className="rounded-lg bg-light-primary p-1 text-light-on-primary"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingClassId(null)}
+                              className="rounded-lg border border-light-outline-variant p-1"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-mono text-xs font-bold text-light-on-surface truncate">
+                              {cls.name}
+                            </div>
+                            <div className="text-[11px] text-light-on-surface-variant">
+                              {cls.studentCount} active student(s)
+                              {cls.level ? ` • ${cls.level}` : ""}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingClassId(cls.id);
+                                setEditClassName(cls.name);
+                                setEditClassLevel(cls.level || "");
+                              }}
+                              className="rounded-lg p-1 text-light-on-surface-variant hover:text-light-primary"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteClass(cls)}
+                              className="rounded-lg p-1 text-light-on-surface-variant hover:text-light-error"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
         )}
 
+        {/* Tab 2: Grading Defaults */}
+        {activeTab === "grading" && (
+          <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-5 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h3 className="font-headline text-base font-bold text-light-on-surface">
+                  Global Grading Defaults
+                </h3>
+                <p className="text-xs text-light-on-surface-variant mt-0.5">
+                  Configure default passing grade and split. For per-semester exams, sub-exams, and activity sliders, open Semesters Settings.
+                </p>
+              </div>
+              <Link
+                to="/semesters"
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-light-primary px-4 py-2 text-xs font-semibold text-light-on-primary"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Open Semesters Settings
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-light-on-surface-variant">
+                  Passing Grade (/20)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="20"
+                  step="0.25"
+                  value={passingGrade}
+                  onChange={(e) => {
+                    setPassingGrade(e.target.value);
+                    setDirty(true);
+                  }}
+                  className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 font-mono text-sm font-bold outline-none focus:border-light-primary"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-light-on-surface-variant">
+                  Default Exams Weight (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={examWeightPercent}
+                  onChange={(e) => {
+                    const ew = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                    setExamWeightPercent(ew);
+                    setActivityWeight(100 - ew);
+                    setDirty(true);
+                  }}
+                  className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 font-mono text-sm font-bold outline-none focus:border-light-primary"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-light-on-surface-variant">
+                  Default Activities Weight (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={activityWeight}
+                  onChange={(e) => {
+                    const aw = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                    setActivityWeight(aw);
+                    setExamWeightPercent(100 - aw);
+                    setDirty(true);
+                  }}
+                  className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 font-mono text-sm font-bold outline-none focus:border-light-primary"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: Security */}
         {activeTab === "security" && (
           <form
             onSubmit={handlePasswordSubmit}
@@ -677,7 +756,7 @@ export default function ProfilePage() {
                   Change Teacher Password
                 </h3>
                 <p className="text-xs text-light-on-surface-variant mt-0.5">
-                  Enforces MassarAI CDC Section IV.1 strong password policy.
+                  Persisted with salted PBKDF2-HMAC-SHA256 hashing in PostgreSQL (SRS IV.1).
                 </p>
               </div>
 
@@ -693,107 +772,67 @@ export default function ProfilePage() {
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-light-on-surface-variant">
-                  Current Password
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-light-on-surface-variant" />
-                  <input
-                    type={showCurrentPw ? "text" : "password"}
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter current password"
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low pl-10 pr-10 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowCurrentPw((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface"
-                  >
-                    {showCurrentPw ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
+              {[
+                {
+                  label: "Current Password",
+                  value: currentPassword,
+                  set: setCurrentPassword,
+                  show: showCurrentPw,
+                  toggle: () => setShowCurrentPw((v) => !v),
+                  placeholder: "Enter current password",
+                },
+                {
+                  label: "New Password",
+                  value: newPassword,
+                  set: setNewPassword,
+                  show: showNewPw,
+                  toggle: () => setShowNewPw((v) => !v),
+                  placeholder: "Create a strong password",
+                },
+                {
+                  label: "Confirm New Password",
+                  value: confirmPassword,
+                  set: setConfirmPassword,
+                  show: showConfirmPw,
+                  toggle: () => setShowConfirmPw((v) => !v),
+                  placeholder: "Repeat new password",
+                },
+              ].map((field) => (
+                <div key={field.label} className="space-y-1.5">
+                  <label className="text-xs font-semibold text-light-on-surface-variant">
+                    {field.label}
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-light-on-surface-variant" />
+                    <input
+                      type={field.show ? "text" : "password"}
+                      value={field.value}
+                      onChange={(e) => field.set(e.target.value)}
+                      placeholder={field.placeholder}
+                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low pl-10 pr-10 py-2.5 text-sm outline-none focus:border-light-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={field.toggle}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant"
+                    >
+                      {field.show ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ))}
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-light-on-surface-variant">
-                  New Password
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-light-on-surface-variant" />
-                  <input
-                    type={showNewPw ? "text" : "password"}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Create a strong password"
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low pl-10 pr-10 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPw((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface"
-                  >
-                    {showNewPw ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-light-on-surface-variant">
-                  Confirm New Password
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-light-on-surface-variant" />
-                  <input
-                    type={showConfirmPw ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat new password"
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low pl-10 pr-10 py-2.5 text-sm text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPw((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface"
-                  >
-                    {showConfirmPw ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-                {confirmPassword.length > 0 && (
-                  <p
-                    className={`text-xs font-medium ${
-                      passwordsMatch ? "text-light-primary" : "text-light-error"
-                    }`}
-                  >
-                    {passwordsMatch
-                      ? "Passwords match."
-                      : "Passwords do not match."}
-                  </p>
-                )}
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-2 rounded-2xl bg-light-primary px-5 py-2.5 text-sm font-semibold text-light-on-primary hover:bg-light-primary-container transition-colors shadow-sm"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  Update Password
-                </button>
-              </div>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 rounded-2xl bg-light-primary px-5 py-2.5 text-sm font-semibold text-light-on-primary shadow-sm"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Update Password
+              </button>
             </div>
 
             <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-3 shadow-xs">
@@ -817,11 +856,7 @@ export default function ProfilePage() {
                           : "bg-light-surface-container-low text-light-on-surface-variant"
                       }`}
                     >
-                      {rule.pass ? (
-                        <Check className="h-3 w-3" />
-                      ) : (
-                        <X className="h-3 w-3" />
-                      )}
+                      {rule.pass ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
                     </span>
                     {rule.label}
                   </li>
@@ -831,15 +866,15 @@ export default function ProfilePage() {
           </form>
         )}
 
+        {/* Tab 4: AI Preferences */}
         {activeTab === "ai" && (
           <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-6 shadow-xs">
             <div>
               <h3 className="font-headline text-base font-bold text-light-on-surface">
-                MassarAI Pedagogical Assistant Defaults
+                Noqta Pedagogical Assistant Defaults
               </h3>
               <p className="text-xs text-light-on-surface-variant mt-0.5">
-                Configure how AI Chat generates Massar report card remarks and
-                remediation plans.
+                Configure how AI Chat generates Massar report card remarks and remediation plans.
               </p>
             </div>
 
@@ -852,11 +887,14 @@ export default function ProfilePage() {
                   <button
                     key={lang.code}
                     type="button"
-                    onClick={() => updatePrefField("aiLanguage", lang.code)}
+                    onClick={() => {
+                      setAiPrefs((prev) => ({ ...prev, aiLanguage: lang.code }));
+                      setDirty(true);
+                    }}
                     className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold transition-all ${
-                      prefs.aiLanguage === lang.code
+                      aiPrefs.aiLanguage === lang.code
                         ? "border-light-primary bg-light-secondary-container/70 text-light-on-secondary-container"
-                        : "border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant hover:text-light-on-surface"
+                        : "border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant"
                     }`}
                   >
                     {lang.label}
@@ -874,11 +912,14 @@ export default function ProfilePage() {
                   <button
                     key={tone.id}
                     type="button"
-                    onClick={() => updatePrefField("aiTone", tone.id)}
+                    onClick={() => {
+                      setAiPrefs((prev) => ({ ...prev, aiTone: tone.id }));
+                      setDirty(true);
+                    }}
                     className={`text-left rounded-2xl border p-4 transition-all ${
-                      prefs.aiTone === tone.id
+                      aiPrefs.aiTone === tone.id
                         ? "border-light-primary bg-light-secondary-container/50"
-                        : "border-light-outline-variant bg-light-surface-container-low hover:border-light-primary/50"
+                        : "border-light-outline-variant bg-light-surface-container-low"
                     }`}
                   >
                     <div className="font-headline text-sm font-bold text-light-on-surface">
@@ -890,43 +931,6 @@ export default function ProfilePage() {
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="space-y-3 pt-2 border-t border-light-outline-variant/60">
-              {[
-                {
-                  key: "autoGroundClassStats",
-                  title: "Auto-ground AI prompts in active class averages",
-                  desc: "Automatically share class GPA, pass rate, and at-risk count when chatting.",
-                },
-                {
-                  key: "includeAttendanceInRemarks",
-                  title: "Mention attendance in report card remarks",
-                  desc: "Include gentle attendance feedback for students with 3+ absences.",
-                },
-              ].map((toggle) => (
-                <label
-                  key={toggle.key}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-light-outline-variant/70 bg-light-surface-container-low px-4 py-3 cursor-pointer"
-                >
-                  <div>
-                    <div className="text-sm font-semibold text-light-on-surface">
-                      {toggle.title}
-                    </div>
-                    <div className="text-xs text-light-on-surface-variant">
-                      {toggle.desc}
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(prefs[toggle.key])}
-                    onChange={(e) =>
-                      updatePrefField(toggle.key, e.target.checked)
-                    }
-                    className="h-5 w-5 rounded-lg border-light-outline-variant text-light-primary focus:ring-light-primary"
-                  />
-                </label>
-              ))}
             </div>
           </div>
         )}

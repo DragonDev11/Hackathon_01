@@ -55,7 +55,7 @@ const AI_DEMOS = {
 
 const FAQS = [
   {
-    q: "Does MassarAI work directly with official Massar Excel files?",
+    q: "Does Noqta work directly with official Massar Excel files?",
     a: "Yes. Upload your standard Massar .xlsx export, preview parsed rows with automatic duplicate and range checks, edit marks in the grid, and export back to a Massar-ready .xlsx sheet.",
   },
   {
@@ -98,7 +98,7 @@ export default function HomePage() {
               <GraduationCap className="w-5 h-5" aria-hidden="true" />
             </div>
             <span className="font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-title-lg font-bold text-light-on-surface tracking-tight">
-              MassarAI
+              Noqta
             </span>
           </Link>
 
@@ -204,7 +204,7 @@ export default function HomePage() {
                   <GraduationCap className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <span className="font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-title-md font-bold text-light-on-surface">
-                  MassarAI
+                  Noqta
                 </span>
               </div>
               <button
@@ -285,7 +285,7 @@ export default function HomePage() {
       <main className="flex-1 flex flex-col">
         {/* 2. FULL-HEIGHT DESKTOP HERO SECTION */}
         <section
-          aria-label="MassarAI Hero"
+          aria-label="Noqta Hero"
           className="relative overflow-hidden bg-dark-surface-container-lowest text-dark-on-surface py-section lg:py-12 lg:min-h-[calc(100vh-4rem)] flex items-center"
         >
           <div
@@ -572,7 +572,7 @@ export default function HomePage() {
                 See how normalized /20 grading works in real time
               </h2>
               <p className="text-body-md text-light-on-surface-variant text-pretty">
-                Move any slider below to test MassarAI&apos;s automatic exam
+                Move any slider below to test Noqta&apos;s automatic exam
                 average, normalized activity total, and semester GPA—no Excel
                 formulas to debug.
               </p>
@@ -591,7 +591,7 @@ export default function HomePage() {
                 <div className="rounded-lg border border-light-primary/30 bg-light-secondary-container/40 p-gutter-md flex flex-col gap-1.5">
                   <span className="inline-flex items-center gap-1.5 text-label-md font-semibold text-light-primary">
                     <Clock className="w-4 h-4" aria-hidden="true" />
-                    With MassarAI
+                    With Noqta
                   </span>
                   <p className="text-body-sm text-light-on-surface-variant">
                     15-second import, instant class recalculation, and validated
@@ -834,10 +834,10 @@ export default function HomePage() {
               <div className="flex items-center justify-between border-b border-dark-outline-variant pb-gutter-md">
                 <span className="inline-flex items-center gap-2 text-label-md font-medium text-dark-primary">
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
-                  MassarAI Pedagogical Assistant · Context: 2BAC PC1
+                  Noqta Pedagogical Assistant · Context: 2BAC PC1
                 </span>
                 <span className="font-['Source_Code_Pro',ui-monospace,monospace] text-mono-sm text-dark-on-surface-variant">
-                  gemini-2.5-flash
+                  gemini-3.5-flash-lite
                 </span>
               </div>
 
@@ -959,7 +959,7 @@ export default function HomePage() {
               <GraduationCap className="w-4 h-4" aria-hidden="true" />
             </div>
             <span className="font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-title-md font-bold text-light-on-surface">
-              MassarAI
+              Noqta
             </span>
           </div>
 

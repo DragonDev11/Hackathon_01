@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Fragment, useState, useEffect, useMemo, useCallback } from "react";
+import { useOutletContext, Link } from "react-router-dom";
 import {
   Plus,
   Download,
@@ -11,325 +11,641 @@ import {
   ChevronDown,
   ChevronUp,
   CheckCircle2,
+  Save,
+  RotateCcw,
+  Settings,
+  Archive,
+  ArchiveRestore,
+  ExternalLink,
+  AlertTriangle,
 } from "lucide-react";
+import { api } from "../../services/api";
 import { useClassData } from "../../context/ClassDataContext";
 
-const EMPTY_FORM = {
-  code: "",
+const EMPTY_STUDENT_FORM = {
+  massarCode: "",
+  familyName: "",
   name: "",
-  oe: 12,
-  ie: 12,
-  pRaw: 5,
-  bRaw: 0,
-  aRaw: 0,
-  nRaw: 0,
+  gender: "MALE",
+  birthDate: "",
+  birthPlace: "",
+  archived: false,
 };
+
+function fmtNum(val) {
+  if (val === null || val === undefined || val === "") return "—";
+  const n = Number(val);
+  return Number.isNaN(n) ? "—" : n.toFixed(2);
+}
 
 export default function GradebookPage() {
   const outlet = useOutletContext() || {};
-  const selectedClass = outlet.selectedClass || "2BAC PC1";
   const setHeaderActions = outlet.setHeaderActions;
 
-  const { getClassData, updateStudent, addStudent, deleteStudent } =
-    useClassData();
-
-  const classData = useMemo(
-    () => getClassData(selectedClass),
-    [getClassData, selectedClass],
-  );
+  const {
+    selectedClassId,
+    selectedClass,
+    selectedSemesterId,
+    selectedSemester,
+    students,
+    grades,
+    statistics,
+    detailsLoading,
+    addStudent,
+    updateStudent,
+    archiveStudent,
+    deleteStudent,
+    saveGradesBulk,
+  } = useClassData();
 
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState("all");
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingCode, setEditingCode] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [confirmDeleteCode, setConfirmDeleteCode] = useState(null);
-  const [toast, setToast] = useState(null);
+  // Scoped draft map: key = `${classId}:${semesterId}` -> { [`${studentId}:${assessmentId}`]: { value, absent, maxScore } }
+  const scopeKey = `${selectedClassId || "none"}:${selectedSemesterId || "none"}`;
+  const [allDrafts, setAllDrafts] = useState({});
+  const drafts = useMemo(() => allDrafts[scopeKey] || {}, [allDrafts, scopeKey]);
+  const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
-  const notify = useCallback((msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2200);
+  // Student add/edit modal
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [form, setForm] = useState(EMPTY_STUDENT_FORM);
+  const [formError, setFormError] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [errorBanner, setErrorBanner] = useState(null);
+
+  const notify = useCallback((msg, tone = "success") => {
+    setToast({ msg, tone });
+    setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const exams = useMemo(() => selectedSemester?.exams || [], [selectedSemester]);
+  const activities = useMemo(
+    () => selectedSemester?.activities || [],
+    [selectedSemester],
+  );
+
+  // Index existing grades from DB by `${studentId}:${assessmentId}`
+  const gradeMap = useMemo(() => {
+    const map = {};
+    for (const g of grades) {
+      map[`${g.studentId}:${g.assessmentId}`] = g;
+    }
+    return map;
+  }, [grades]);
+
+  // Index backend-computed student results by studentId
+  const resultMap = useMemo(() => {
+    const map = {};
+    for (const r of statistics?.rankings || []) {
+      map[r.studentId] = r;
+    }
+    return map;
+  }, [statistics]);
+
+  const dirtyEntries = useMemo(() => Object.entries(drafts), [drafts]);
+  const dirtyCount = dirtyEntries.length;
+
   const openAddModal = useCallback(() => {
-    setEditingCode(null);
-    setForm({
-      ...EMPTY_FORM,
-      code: `M13409${Math.floor(1000 + Math.random() * 8999)}`,
-    });
+    setEditingStudent(null);
+    setForm(EMPTY_STUDENT_FORM);
+    setFormError(null);
     setModalOpen(true);
   }, []);
 
   const openEditModal = (student) => {
-    setEditingCode(student.code);
+    setEditingStudent(student);
     setForm({
-      code: student.code,
-      name: student.name,
-      oe: student.oe,
-      ie: student.ie,
-      pRaw: student.pRaw,
-      bRaw: student.bRaw,
-      aRaw: student.aRaw,
-      nRaw: student.nRaw,
+      massarCode: student.massarCode || "",
+      familyName: student.familyName || "",
+      name: student.name || "",
+      gender: student.gender || "MALE",
+      birthDate: student.birthDate || "",
+      birthPlace: student.birthPlace || "",
+      archived: Boolean(student.archived),
     });
+    setFormError(null);
     setModalOpen(true);
   };
 
-  const handleExportCsv = useCallback(() => {
-    const header = [
-      "Massar_Code",
-      "Full_Name",
-      "Oral_Exam",
-      "InClass_Exam",
-      "Exam_Total",
-      "P_Raw",
-      "B_Raw",
-      "A_Raw",
-      "N_Raw",
-      "IA_Total",
-      "Final_GPA",
-      "Rank",
-    ];
-    const rows = classData.students.map((s) =>
-      [
-        s.code,
-        `"${s.name}"`,
-        s.oe,
-        s.ie,
-        s.examTotal.toFixed(2),
-        s.pRaw,
-        s.bRaw,
-        s.aRaw,
-        s.nRaw,
-        s.iaTotal.toFixed(2),
-        s.gpa.toFixed(2),
-        s.rank,
-      ].join(","),
-    );
-    const blob = new Blob([[header.join(","), ...rows].join("\n")], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `MassarAI_${selectedClass.replace(/\s+/g, "_")}_Gradebook.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    notify(`Exported ${selectedClass} gradebook CSV.`);
-  }, [classData.students, selectedClass, notify]);
+  const handleExportXlsx = useCallback(async () => {
+    if (!selectedClassId || !selectedSemesterId) return;
+    setExporting(true);
+    setErrorBanner(null);
+    try {
+      const filename = await api.downloadExportExcel(
+        selectedClassId,
+        selectedSemesterId,
+      );
+      notify(`Exported Massar workbook: ${filename}`);
+    } catch (err) {
+      setErrorBanner(err.message);
+    } finally {
+      setExporting(false);
+    }
+  }, [selectedClassId, selectedSemesterId, notify]);
 
-  // Inject header actions
+  const handleSaveGrades = useCallback(async () => {
+    if (dirtyCount === 0) return;
+    setErrorBanner(null);
+    const payload = [];
+
+    for (const [key, draft] of dirtyEntries) {
+      const [studentIdStr, assessmentIdStr] = key.split(":");
+      const studentId = Number(studentIdStr);
+      const assessmentId = Number(assessmentIdStr);
+      const maxAllowed = Math.min(Number(draft.maxScore) || 20, 20);
+
+      if (draft.absent) {
+        payload.push({
+          studentId,
+          assessmentId,
+          value: 0,
+          absent: true,
+          clear: false,
+        });
+      } else if (
+        draft.value === "" ||
+        draft.value === null ||
+        draft.value === undefined
+      ) {
+        payload.push({ studentId, assessmentId, clear: true });
+      } else {
+        const num = Number(draft.value);
+        if (Number.isNaN(num) || num < 0 || num > maxAllowed) {
+          setErrorBanner(
+            `Invalid score "${draft.value}": must be between 0 and ${maxAllowed}.`,
+          );
+          return;
+        }
+        payload.push({
+          studentId,
+          assessmentId,
+          value: num,
+          absent: false,
+          clear: false,
+        });
+      }
+    }
+
+    setSaving(true);
+    try {
+      await saveGradesBulk(payload);
+      setAllDrafts((prev) => {
+        const next = { ...prev };
+        delete next[scopeKey];
+        return next;
+      });
+      notify(`Saved ${payload.length} grade change(s). Results recalculated.`);
+    } catch (err) {
+      setErrorBanner(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }, [dirtyCount, dirtyEntries, saveGradesBulk, scopeKey, notify]);
+
+  const handleDiscardDrafts = useCallback(() => {
+    setAllDrafts((prev) => {
+      const next = { ...prev };
+      delete next[scopeKey];
+      return next;
+    });
+    setErrorBanner(null);
+    notify("Discarded unsaved edits.");
+  }, [scopeKey, notify]);
+
+  // Inject sharp top-bar action buttons matching image_light.jpg
   useEffect(() => {
     if (!setHeaderActions) return;
     setHeaderActions(
       <div className="flex items-center gap-2">
+        <Link
+          to="/semesters"
+          className="hidden md:inline-flex items-center gap-1.5 border border-border-strong bg-surface px-3.5 py-2 text-[12px] font-semibold text-ink hover:bg-subtle transition-colors"
+        >
+          <Settings className="h-3.5 w-3.5" strokeWidth={1.7} />
+          Semesters
+        </Link>
         <button
           type="button"
-          onClick={handleExportCsv}
-          className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl border border-light-outline-variant bg-light-surface px-3.5 py-2 text-xs font-semibold text-light-on-surface hover:bg-light-surface-container-low transition-colors"
+          onClick={handleExportXlsx}
+          disabled={exporting || !selectedClassId || !selectedSemesterId}
+          className="hidden sm:inline-flex items-center gap-1.5 border border-border-strong bg-surface px-3.5 py-2 text-[12px] font-semibold text-ink hover:bg-subtle transition-colors disabled:opacity-40"
         >
-          <Download className="h-4 w-4 text-light-primary" />
-          Export CSV
+          <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
+          {exporting ? "Exporting..." : "Export .xlsx"}
         </button>
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex items-center gap-1.5 rounded-2xl bg-light-primary px-3.5 py-2 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container transition-colors shadow-sm"
+          disabled={!selectedClassId}
+          className="inline-flex items-center gap-1.5 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-2 text-[12px] font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors disabled:opacity-40"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
           Add Student
         </button>
       </div>,
     );
     return () => setHeaderActions(null);
-  }, [setHeaderActions, handleExportCsv, openAddModal]);
+  }, [
+    setHeaderActions,
+    handleExportXlsx,
+    exporting,
+    selectedClassId,
+    selectedSemesterId,
+    openAddModal,
+  ]);
 
-  const handleInlineEdit = (code, field, rawVal) => {
-    const num = Number(rawVal);
-    if (Number.isNaN(num)) return;
-    const bounded =
-      field === "oe" || field === "ie"
-        ? Math.max(0, Math.min(20, num))
-        : Math.max(0, num);
-    updateStudent(selectedClass, code, { [field]: bounded });
+  const getCellValue = (studentId, assessmentId) => {
+    const key = `${studentId}:${assessmentId}`;
+    if (drafts[key] !== undefined) return drafts[key].value;
+    const existing = gradeMap[key];
+    if (!existing || existing.absent) return "";
+    return existing.value ?? "";
   };
 
-  const handleModalSubmit = (e) => {
+  const getCellAbsent = (studentId, assessmentId) => {
+    const key = `${studentId}:${assessmentId}`;
+    if (drafts[key] !== undefined) return Boolean(drafts[key].absent);
+    return Boolean(gradeMap[key]?.absent);
+  };
+
+  const isCellDirty = (studentId, assessmentId) =>
+    Boolean(drafts[`${studentId}:${assessmentId}`]);
+
+  const updateCell = (
+    studentId,
+    assessmentId,
+    value,
+    maxScore,
+    absent = false,
+  ) => {
+    const key = `${studentId}:${assessmentId}`;
+    setAllDrafts((prev) => ({
+      ...prev,
+      [scopeKey]: {
+        ...(prev[scopeKey] || {}),
+        [key]: { value, absent, maxScore },
+      },
+    }));
+  };
+
+  const toggleCellAbsent = (studentId, assessmentId, maxScore) => {
+    const currentlyAbsent = getCellAbsent(studentId, assessmentId);
+    const currentVal = getCellValue(studentId, assessmentId);
+    updateCell(
+      studentId,
+      assessmentId,
+      currentlyAbsent ? currentVal : "0",
+      maxScore,
+      !currentlyAbsent,
+    );
+  };
+
+  const handleModalSubmit = async (e) => {
     e.preventDefault();
-    if (!form.code.trim() || !form.name.trim()) return;
-    if (editingCode) {
-      updateStudent(selectedClass, editingCode, {
+    setFormError(null);
+    if (!selectedClassId) return;
+    try {
+      const payload = {
+        massarCode: form.massarCode.trim().toUpperCase(),
+        familyName: form.familyName.trim(),
         name: form.name.trim(),
-        oe: Number(form.oe) || 0,
-        ie: Number(form.ie) || 0,
-        pRaw: Number(form.pRaw) || 0,
-        bRaw: Number(form.bRaw) || 0,
-        aRaw: Number(form.aRaw) || 0,
-        nRaw: Number(form.nRaw) || 0,
-      });
-      notify(`Updated ${form.name.trim()}.`);
-    } else {
-      addStudent(selectedClass, form);
-      notify(`Added ${form.name.trim()} to ${selectedClass}.`);
+        gender: form.gender || null,
+        birthDate: form.birthDate || null,
+        birthPlace: form.birthPlace.trim() || null,
+        archived: editingStudent ? Boolean(editingStudent.archived) : false,
+        classId: selectedClassId,
+      };
+      if (editingStudent) {
+        await updateStudent(editingStudent.id, payload);
+        notify(`Updated ${payload.familyName} ${payload.name}.`);
+      } else {
+        await addStudent(payload);
+        notify(`Added ${payload.familyName} ${payload.name}.`);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      setFormError(err.message);
     }
-    setModalOpen(false);
   };
 
-  const handleDeleteClick = (code) => {
-    if (confirmDeleteCode === code) {
-      deleteStudent(selectedClass, code);
-      setConfirmDeleteCode(null);
-      notify("Student removed.");
+  const handleDeleteClick = async (studentId) => {
+    if (confirmDeleteId === studentId) {
+      try {
+        await deleteStudent(studentId);
+        setConfirmDeleteId(null);
+        notify("Student deleted.");
+      } catch (err) {
+        setErrorBanner(err.message);
+      }
     } else {
-      setConfirmDeleteCode(code);
+      setConfirmDeleteId(studentId);
       setTimeout(
-        () => setConfirmDeleteCode((prev) => (prev === code ? null : prev)),
+        () => setConfirmDeleteId((prev) => (prev === studentId ? null : prev)),
         3000,
       );
     }
   };
 
+  const handleArchiveToggle = async (student) => {
+    try {
+      await archiveStudent(student.id, !student.archived);
+      notify(
+        student.archived
+          ? `Restored ${student.familyName} ${student.name}.`
+          : `Archived ${student.familyName} ${student.name}.`,
+      );
+    } catch (err) {
+      setErrorBanner(err.message);
+    }
+  };
+
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return classData.students.filter((s) => {
-      if (filterMode === "at-risk" && s.gpa >= 10) return false;
-      if (filterMode === "honor" && s.gpa < 14) return false;
+    return students.filter((s) => {
+      if (!includeArchived && s.archived) return false;
+      const res = resultMap[s.id];
+      if (filterMode === "at-risk" && (!res || res.passed)) return false;
+      if (filterMode === "honor" && (!res || Number(res.gpa) < 14)) return false;
       if (!q) return true;
+      const full = `${s.familyName} ${s.name}`.toLowerCase();
       return (
-        s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)
+        full.includes(q) || (s.massarCode || "").toLowerCase().includes(q)
       );
     });
-  }, [classData.students, search, filterMode]);
+  }, [students, includeArchived, filterMode, search, resultMap]);
 
-  // Projected GPA preview inside modal
-  const projectedGpa = useMemo(() => {
-    const oe = Math.max(0, Math.min(20, Number(form.oe) || 0));
-    const ie = Math.max(0, Math.min(20, Number(form.ie) || 0));
-    const exam = (oe + ie) / 2;
-    const maxP = Math.max(classData.maxima.maxP, Number(form.pRaw) || 0);
-    const maxB = Math.max(classData.maxima.maxB, Number(form.bRaw) || 0);
-    const maxA = Math.max(classData.maxima.maxA, Number(form.aRaw) || 0);
-    const maxN = Math.max(classData.maxima.maxN, Number(form.nRaw) || 0);
-    const P = maxP > 0 ? (5 * (Number(form.pRaw) || 0)) / maxP : 0;
-    const B = maxB > 0 ? 5 - (5 * (Number(form.bRaw) || 0)) / maxB : 5;
-    const A = maxA > 0 ? 5 - (5 * (Number(form.aRaw) || 0)) / maxA : 5;
-    const N = maxN > 0 ? 5 - (5 * (Number(form.nRaw) || 0)) / maxN : 5;
-    return Math.max(0, Math.min(20, (exam + P + B + A + N) / 2));
-  }, [form, classData.maxima]);
+  if (!selectedClass) {
+    return (
+      <div className="min-h-[calc(100vh-84px)] bg-canvas px-4 sm:px-7 py-12">
+        <div className="mx-auto max-w-lg border border-border-strong bg-surface p-8 text-center space-y-4">
+          <h2 className="font-headline text-lg font-bold text-ink">
+            No Class Selected
+          </h2>
+          <p className="text-xs text-muted">
+            Import a Massar <span className="font-mono">ListEleve*.xlsx</span> workbook or create a class in Profile settings to start entering grades.
+          </p>
+          <div className="flex justify-center gap-2">
+            <Link
+              to="/import-export"
+              className="border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-5 py-2 text-xs font-semibold text-[var(--btn-primary-ink)]"
+            >
+              Import Massar Excel
+            </Link>
+            <Link
+              to="/profile"
+              className="border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle"
+            >
+              Create Class
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const activeTotalCount = students.filter(
+    (s) => includeArchived || !s.archived,
+  ).length;
+  const honorCount = (statistics?.rankings || []).filter(
+    (r) => Number(r.gpa) >= 14,
+  ).length;
+  const totalExamColumns = exams.reduce(
+    (acc, ex) => acc + Math.max(ex.subExams?.length || 1, 1) + 1,
+    0,
+  );
+  const totalColSpan = 1 + totalExamColumns + activities.length + 1;
+
+  const renderScoreCell = (studentId, assessmentId, maxScore) => {
+    const abs = getCellAbsent(studentId, assessmentId);
+    const dirty = isCellDirty(studentId, assessmentId);
+    const val = getCellValue(studentId, assessmentId);
+
+    return (
+      <td
+        key={`c-${studentId}-${assessmentId}`}
+        className={`group/cell relative border border-hairline px-1 py-1 text-center align-middle ${
+          dirty ? "bg-subtle" : "bg-surface"
+        }`}
+      >
+        {abs ? (
+          <button
+            type="button"
+            onClick={() => toggleCellAbsent(studentId, assessmentId, maxScore)}
+            className="w-full py-1.5 font-mono text-[11px] font-medium text-ink hover:text-accent transition-colors"
+            title="Click to clear ABS"
+          >
+            ABS
+          </button>
+        ) : (
+          <div className="relative flex items-center justify-center">
+            <input
+              type="number"
+              step="0.25"
+              min="0"
+              max={maxScore}
+              value={val}
+              placeholder="—"
+              onChange={(e) =>
+                updateCell(studentId, assessmentId, e.target.value, maxScore, false)
+              }
+              className={`ledger-number-input w-14 py-1 text-center text-[12px] font-mono tabular-nums ${
+                dirty ? "font-bold text-accent" : "text-ink"
+              }`}
+            />
+            <button
+              type="button"
+              onClick={() => toggleCellAbsent(studentId, assessmentId, maxScore)}
+              className="opacity-0 group-hover/cell:opacity-100 focus:opacity-100 absolute -top-0.5 right-0 px-0.5 font-mono text-[8px] uppercase text-muted hover:text-ink transition-opacity"
+              title="Mark absent"
+              tabIndex={-1}
+            >
+              ABS
+            </button>
+          </div>
+        )}
+      </td>
+    );
+  };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-light-background px-4 sm:px-6 lg:px-8 py-6">
-      <div className="mx-auto max-w-7xl space-y-5">
+    <div className="min-h-[calc(100vh-84px)] bg-canvas px-4 sm:px-7 py-5">
+      <div className="mx-auto max-w-full space-y-4">
         {toast && (
-          <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl bg-dark-surface-container-lowest border border-dark-primary/40 px-4 py-3 text-xs font-semibold text-dark-on-surface shadow-lg">
-            <CheckCircle2 className="h-4 w-4 text-dark-primary" />
-            {toast}
+          <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 border border-border-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink">
+            <CheckCircle2 className="h-3.5 w-3.5 text-accent" />
+            {toast.msg}
           </div>
         )}
 
-        {/* Live Class Maxima Dark KPI Strip */}
-        <section className="rounded-2xl bg-dark-surface-container-lowest border border-dark-outline-variant/60 p-5 text-dark-on-surface flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-dark-primary">
-              Live Normalization Reference • {selectedClass}
+        {errorBanner && (
+          <div className="border border-[var(--border-danger)] bg-surface px-4 py-2.5 text-xs font-semibold text-[var(--ink-danger)] flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {errorBanner}
             </span>
-            <h2 className="font-headline text-lg font-bold mt-0.5">
+            <button type="button" onClick={() => setErrorBanner(null)}>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Inline Telemetry Strip (matching image_light.jpg) */}
+        <section
+          aria-label="Class telemetry summary"
+          className="border border-border-strong bg-surface px-4 py-2.5 flex flex-wrap items-center justify-between gap-y-2 text-[12px] text-muted"
+        >
+          <div className="flex flex-wrap items-center divide-x divide-hairline">
+            <div className="pr-4">
               Class Avg:{" "}
-              <span className="font-mono tabular-nums text-dark-primary">
-                {classData.stats.avgGpa.toFixed(2)}/20
-              </span>
-              <span className="ml-3 text-xs font-normal text-dark-on-surface-variant">
-                ({classData.stats.count} students • {classData.stats.passRate}%
-                passing)
-              </span>
-            </h2>
+              <strong className="font-mono tabular-nums text-ink">
+                {fmtNum(statistics?.classAverage)} / 20
+              </strong>
+            </div>
+            <div className="px-4">
+              Pass Rate:{" "}
+              <strong className="font-mono tabular-nums text-ink">
+                {fmtNum(statistics?.passRate)}%
+              </strong>
+            </div>
+            <div className="px-4">
+              <strong className="font-mono tabular-nums text-ink">
+                {statistics?.totalActiveStudents ?? 0}
+              </strong>{" "}
+              Active Students
+            </div>
+            <div className="px-4">
+              Exams:{" "}
+              <strong className="font-mono tabular-nums text-ink">
+                {exams.length} ({Number(selectedSemester?.examsWeight ?? 50).toFixed(0)}%)
+              </strong>
+            </div>
+            <div className="px-4">
+              Activities:{" "}
+              <strong className="font-mono tabular-nums text-ink">
+                {activities.length} ({Number(selectedSemester?.activitiesWeight ?? 50).toFixed(0)}%)
+              </strong>
+            </div>
+            <div className="pl-4">
+              At-Risk:{" "}
+              <strong className="font-mono tabular-nums text-ink">
+                {statistics?.failedCount ?? 0}
+              </strong>
+            </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 sm:gap-3 text-center">
-            {[
-              { label: "Max P", val: classData.maxima.maxP },
-              { label: "Max B", val: classData.maxima.maxB },
-              { label: "Max A", val: classData.maxima.maxA },
-              { label: "Max N", val: classData.maxima.maxN },
-            ].map((m) => (
-              <div
-                key={m.label}
-                className="rounded-xl bg-dark-surface-container-low px-3 py-2"
-              >
-                <div className="font-mono tabular-nums text-sm font-bold text-dark-primary">
-                  {m.val}
-                </div>
-                <div className="text-[10px] text-dark-on-surface-variant">
-                  {m.label}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Collapsible Formula Drawer */}
-        <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface overflow-hidden">
           <button
             type="button"
             onClick={() => setFormulaOpen((v) => !v)}
-            className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold text-light-on-surface hover:bg-light-surface-container-low transition-colors"
+            className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider text-muted hover:text-ink"
           >
-            <span className="inline-flex items-center gap-2">
-              <Info className="h-4 w-4 text-light-primary" />
-              How MassarAI /20 Normalized GPA Recalculates Live
-            </span>
+            <Info className="h-3 w-3" />
+            Formula
             {formulaOpen ? (
-              <ChevronUp className="h-4 w-4 text-light-on-surface-variant" />
+              <ChevronUp className="h-3 w-3" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-light-on-surface-variant" />
+              <ChevronDown className="h-3 w-3" />
             )}
           </button>
-          {formulaOpen && (
-            <div className="border-t border-light-outline-variant/60 px-4 py-3 bg-light-surface-container-low/60 font-mono text-xs text-light-on-surface-variant grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div>E_T = (OE + IE) / 2</div>
-              <div>P = 5×p/maxP • B,A,N = 5 − 5×x/maxX</div>
-              <div className="font-bold text-light-primary">
-                GPA = (IA_T + E_T) / 2 ∈ [0, 20]
-              </div>
-            </div>
-          )}
-        </div>
+        </section>
 
-        {/* Search & Filter Toolbar */}
+        {/* Collapsible Formula Drawer */}
+        {formulaOpen && (
+          <div className="border border-hairline bg-rail px-4 py-3 font-mono text-[11px] text-muted space-y-1">
+            <div>
+              ET_i = clamp(Σ (subScore / maxScore × 20 × subWeight%), 0, 20)
+            </div>
+            <div>
+              ExamsAgg = Σ (ET_i × examWeight%) →{" "}
+              {exams
+                .map((e) => `${e.title || `E${e.number}`}: ${e.weight}%`)
+                .join(" · ")}
+            </div>
+            <div>
+              IAT = Σ (normalized / max × 20 × actWeight%) →{" "}
+              {activities
+                .map((a) => `${a.activityTypeName}: ${a.weight}%`)
+                .join(" · ")}
+            </div>
+            <div className="font-semibold text-accent">
+              TOTAL = clamp(ExamsAgg × {selectedSemester?.examsWeight ?? 50}% +
+              IAT × {selectedSemester?.activitiesWeight ?? 50}%, 0, 20)
+            </div>
+          </div>
+        )}
+
+        {/* Unsaved Draft Action Bar */}
+        {dirtyCount > 0 && (
+          <div className="sticky top-[84px] z-20 border border-border-strong border-l-[3px] border-l-accent bg-surface px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-ink">
+              <span className="font-mono tabular-nums text-accent">{dirtyCount}</span>{" "}
+              unsaved cell edit{dirtyCount !== 1 ? "s" : ""} — save to persist &amp; recalculate totals.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDiscardDrafts}
+                className="inline-flex items-center gap-1 border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Discard
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveGrades}
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-1.5 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {saving ? "Saving..." : `Save Grades (${dirtyCount})`}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Filter & Search Row (matching image_light.jpg) */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-light-on-surface-variant" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter student or Massar code..."
-              className="w-full rounded-2xl border border-light-outline-variant bg-light-surface pl-10 pr-4 py-2 text-xs text-light-on-surface focus:border-light-primary outline-none"
-            />
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search student or Massar ID..."
+                className="w-full border border-border-strong bg-surface pl-8 pr-3 py-1.5 text-[12px] text-ink placeholder:text-muted focus:border-accent outline-none"
+              />
+            </div>
+            <label className="inline-flex items-center gap-2 text-[12px] font-medium text-ink cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includeArchived}
+                onChange={(e) => setIncludeArchived(e.target.checked)}
+              />
+              Show archived
+            </label>
           </div>
 
           <div className="flex items-center gap-1.5">
             {[
-              { id: "all", label: `All (${classData.stats.count})` },
-              {
-                id: "at-risk",
-                label: `At-Risk (${classData.stats.atRiskCount})`,
-              },
-              {
-                id: "honor",
-                label: `Distinction (${classData.stats.honorCount})`,
-              },
+              { id: "all", label: `ALL (${activeTotalCount})` },
+              { id: "at-risk", label: `AT-RISK (${statistics?.failedCount ?? 0})` },
+              { id: "honor", label: `≥ 14 (${honorCount})` },
             ].map((btn) => (
               <button
                 key={btn.id}
                 type="button"
                 onClick={() => setFilterMode(btn.id)}
-                className={`rounded-2xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`border px-3 py-1.5 font-mono text-[11px] font-semibold tracking-wide transition-colors ${
                   filterMode === btn.id
-                    ? "bg-light-primary text-light-on-primary"
-                    : "border border-light-outline-variant bg-light-surface text-light-on-surface-variant hover:text-light-on-surface"
+                    ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                    : "border-border-strong bg-surface text-ink hover:bg-subtle"
                 }`}
               >
                 {btn.label}
@@ -338,236 +654,379 @@ export default function GradebookPage() {
           </div>
         </div>
 
-        {/* Editable Gradebook Grid */}
-        <section className="rounded-2xl border border-light-outline-variant/80 bg-light-surface shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-light-surface-container-low text-light-on-surface-variant uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th className="px-3 py-3 font-semibold">Student</th>
-                  <th className="px-2 py-3 text-center font-semibold">
-                    OE /20
-                  </th>
-                  <th className="px-2 py-3 text-center font-semibold">
-                    IE /20
-                  </th>
-                  <th className="px-2 py-3 text-center font-semibold">
-                    P (raw)
-                  </th>
-                  <th className="px-2 py-3 text-center font-semibold">
-                    B (raw)
-                  </th>
-                  <th className="px-2 py-3 text-center font-semibold">
-                    A (raw)
-                  </th>
-                  <th className="px-2 py-3 text-center font-semibold">
-                    N (raw)
-                  </th>
-                  <th className="px-3 py-3 text-right font-semibold">IA /20</th>
-                  <th className="px-3 py-3 text-right font-semibold">
-                    GPA /20
-                  </th>
-                  <th className="px-3 py-3 text-right font-semibold">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-light-outline-variant/60">
-                {filteredStudents.map((s) => (
-                  <tr
-                    key={s.code}
-                    className="hover:bg-light-surface-container-low/40"
+        {/* Crisp Spreadsheet Ledger Table */}
+        <section className="border border-border-strong bg-surface overflow-x-auto">
+          <table className="w-full border-collapse text-[12px]">
+            <thead className="bg-rail text-ink">
+              {/* Group Header Row */}
+              <tr>
+                <th
+                  rowSpan={2}
+                  className="sticky left-0 z-10 bg-rail border border-hairline border-b-border-strong px-3.5 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider min-w-[210px]"
+                >
+                  Student
+                </th>
+
+                {exams.map((exam) => {
+                  const colSpan = Math.max(exam.subExams?.length || 1, 1) + 1;
+                  return (
+                    <th
+                      key={`grp-ex-${exam.id}`}
+                      colSpan={colSpan}
+                      className="border border-hairline border-b-[2px] border-b-accent px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
+                    >
+                      {exam.title || `Exam ${exam.number}`} ({Number(exam.weight).toFixed(0)}%)
+                    </th>
+                  );
+                })}
+
+                {activities.length > 0 && (
+                  <th
+                    colSpan={activities.length}
+                    className="border border-hairline border-b-[2px] border-b-accent px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
                   >
-                    <td className="px-3 py-2.5">
-                      <div className="font-semibold text-light-on-surface">
-                        {s.name}
-                      </div>
-                      <div className="font-mono text-[10px] text-light-on-surface-variant">
-                        {s.code} • #{s.rank}
-                      </div>
-                    </td>
+                    Integrated Activities ({Number(selectedSemester?.activitiesWeight ?? 50).toFixed(0)}%)
+                  </th>
+                )}
 
-                    {["oe", "ie", "pRaw", "bRaw", "aRaw", "nRaw"].map(
-                      (field) => (
-                        <td key={field} className="px-1.5 py-2 text-center">
-                          <input
-                            type="number"
-                            step={
-                              field === "oe" || field === "ie" ? "0.25" : "1"
-                            }
-                            min="0"
-                            max={
-                              field === "oe" || field === "ie"
-                                ? "20"
-                                : undefined
-                            }
-                            value={s[field]}
-                            onChange={(e) =>
-                              handleInlineEdit(s.code, field, e.target.value)
-                            }
-                            className="w-16 rounded-xl border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 text-center font-mono tabular-nums text-xs font-semibold text-light-on-surface focus:border-light-primary focus:bg-light-surface outline-none"
-                          />
-                        </td>
-                      ),
+                <th
+                  rowSpan={2}
+                  className="border border-hairline border-b-border-strong px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
+                >
+                  <div>Total</div>
+                  <div className="font-mono text-[10px] font-normal text-muted">
+                    /20
+                  </div>
+                </th>
+              </tr>
+
+              {/* Sub-Column Header Row */}
+              <tr>
+                {exams.map((exam) => (
+                  <Fragment key={`subhdr-${exam.id}`}>
+                    {exam.subExams && exam.subExams.length > 0 ? (
+                      exam.subExams.map((sub) => (
+                        <th
+                          key={`sh-${sub.id}`}
+                          className="border border-hairline border-b-border-strong px-2 py-2 text-center font-medium leading-tight whitespace-nowrap"
+                        >
+                          <div className="text-[11px] font-semibold text-ink">
+                            {sub.title}
+                          </div>
+                          <div className="font-mono text-[10px] text-muted">
+                            /{Number(sub.maxScore).toFixed(0)}
+                          </div>
+                        </th>
+                      ))
+                    ) : (
+                      <th className="border border-hairline border-b-border-strong px-2 py-2 text-center font-medium leading-tight">
+                        <div className="text-[11px] font-semibold">Score</div>
+                        <div className="font-mono text-[10px] text-muted">/20</div>
+                      </th>
                     )}
+                    <th className="border border-hairline border-b-border-strong bg-surface px-2.5 py-2 text-center text-[11px] font-bold text-ink">
+                      ET
+                    </th>
+                  </Fragment>
+                ))}
 
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-light-on-surface-variant">
-                      {s.iaTotal.toFixed(2)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <span
-                        className={`inline-block rounded-xl px-2.5 py-1 font-mono tabular-nums font-bold ${
-                          s.gpa < 10
-                            ? "bg-light-error-container text-light-on-error-container"
-                            : s.gpa >= 14
-                              ? "bg-light-secondary-container text-light-on-secondary-container"
-                              : "bg-light-surface-container-low text-light-on-surface"
+                {activities.map((act) => (
+                  <th
+                    key={`ah-${act.id}`}
+                    className="border border-hairline border-b-border-strong px-2 py-2 text-center font-medium leading-tight whitespace-nowrap"
+                  >
+                    <div className="text-[11px] font-semibold text-ink">
+                      {act.activityTypeName}
+                    </div>
+                    <div className="font-mono text-[10px] text-muted">
+                      /{Number(act.maxScore).toFixed(0)}
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {detailsLoading && students.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={totalColSpan}
+                    className="border border-hairline px-4 py-12 text-center text-xs text-muted"
+                  >
+                    Loading gradebook...
+                  </td>
+                </tr>
+              ) : filteredStudents.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={totalColSpan}
+                    className="border border-hairline px-4 py-12 text-center text-xs text-muted"
+                  >
+                    No students match the current filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredStudents.map((s, rowIdx) => {
+                  const res = resultMap[s.id];
+                  const gpaNum = res ? Number(res.gpa) : 0;
+                  const showAccentTotal = Boolean(res && gpaNum > 0);
+                  const displayRank = res?.rank ? `#${res.rank}` : `#${rowIdx + 1}`;
+
+                  return (
+                    <tr
+                      key={s.id}
+                      className={`group/row hover:bg-rail/70 transition-colors ${
+                        s.archived ? "opacity-60" : ""
+                      }`}
+                    >
+                      {/* Sticky Student Column (RTL name + LTR Massar ID · #rank + hover actions) */}
+                      <td className="sticky left-0 z-10 bg-surface group-hover/row:bg-rail border border-hairline px-3.5 py-2.5 align-middle">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <Link
+                              to={`/students/${s.id}`}
+                              dir="auto"
+                              className="block truncate text-[13px] font-semibold text-ink hover:text-accent transition-colors leading-snug"
+                            >
+                              {s.familyName} {s.name}
+                            </Link>
+                            <div
+                              dir="ltr"
+                              className="font-mono tabular-nums text-[10.5px] text-muted mt-0.5 flex items-center gap-1.5"
+                            >
+                              <span>
+                                {s.massarCode} · {displayRank}
+                              </span>
+                              {s.archived && (
+                                <span className="border border-hairline px-1 text-[9px] uppercase">
+                                  Archived
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Subtle hover actions keeping ledger pristine at rest */}
+                          <div className="opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 shrink-0 transition-opacity pt-0.5">
+                            <Link
+                              to={`/students/${s.id}`}
+                              className="p-1 text-muted hover:text-ink"
+                              title="View profile"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(s)}
+                              className="p-1 text-muted hover:text-ink"
+                              title="Edit student"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleArchiveToggle(s)}
+                              className="p-1 text-muted hover:text-ink"
+                              title={s.archived ? "Restore student" : "Archive student"}
+                            >
+                              {s.archived ? (
+                                <ArchiveRestore className="h-3 w-3" />
+                              ) : (
+                                <Archive className="h-3 w-3" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteClick(s.id)}
+                              className={`p-1 font-mono text-[9px] font-bold ${
+                                confirmDeleteId === s.id
+                                  ? "border border-[var(--border-danger)] text-[var(--ink-danger)] px-1"
+                                  : "text-muted hover:text-[var(--ink-danger)]"
+                              }`}
+                              title="Delete student"
+                            >
+                              {confirmDeleteId === s.id ? (
+                                "YES?"
+                              ) : (
+                                <Trash2 className="h-3 w-3" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Dynamic Exam & Sub-Exam Cells */}
+                      {exams.map((exam) => {
+                        const exBreakdown = res?.examBreakdowns?.find(
+                          (b) => b.examId === exam.id,
+                        );
+                        const subList = exam.subExams || [];
+                        return (
+                          <Fragment key={`row-${s.id}-ex-${exam.id}`}>
+                            {subList.length > 0
+                              ? subList.map((sub) =>
+                                  renderScoreCell(s.id, sub.id, sub.maxScore),
+                                )
+                              : renderScoreCell(s.id, exam.id, 20)}
+                            <td className="border border-hairline bg-surface px-2.5 py-2 text-center font-mono tabular-nums text-[12px] font-bold text-ink">
+                              {fmtNum(exBreakdown?.examTotal)}
+                            </td>
+                          </Fragment>
+                        );
+                      })}
+
+                      {/* Dynamic Integrated Activity Cells */}
+                      {activities.map((act) =>
+                        renderScoreCell(s.id, act.id, act.maxScore),
+                      )}
+
+                      {/* Computed Semester Total /20 (accent color, no pill fill) */}
+                      <td
+                        className={`border border-hairline px-3 py-2 text-center font-mono tabular-nums text-[12.5px] font-bold ${
+                          showAccentTotal ? "text-accent" : "text-ink"
                         }`}
                       >
-                        {s.gpa.toFixed(2)}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(s)}
-                          className="rounded-xl p-1.5 text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary"
-                          aria-label={`Edit ${s.name}`}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteClick(s.code)}
-                          className={`rounded-xl px-2 py-1 text-[11px] font-semibold transition-colors ${
-                            confirmDeleteCode === s.code
-                              ? "bg-light-error text-light-on-error"
-                              : "text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container"
-                          }`}
-                          aria-label={`Delete ${s.name}`}
-                        >
-                          {confirmDeleteCode === s.code ? (
-                            "Confirm?"
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        {fmtNum(res?.gpa)}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </section>
       </div>
 
-      {/* Add / Edit Student Modal */}
+      {/* Sharp Add / Edit Student Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/50"
             onClick={() => setModalOpen(false)}
           />
           <form
             onSubmit={handleModalSubmit}
-            className="relative z-10 w-full max-w-lg rounded-2xl border border-light-outline-variant bg-light-surface p-6 shadow-2xl space-y-4"
+            className="relative z-10 w-full max-w-lg border border-border-strong bg-surface p-6 space-y-4"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="font-headline text-lg font-bold text-light-on-surface">
-                {editingCode
-                  ? "Edit Student Record"
-                  : `Add Student to ${selectedClass}`}
+            <div className="flex items-center justify-between border-b border-hairline pb-3">
+              <h3 className="font-headline text-base font-bold text-ink">
+                {editingStudent
+                  ? "Edit Student"
+                  : `Add Student — ${selectedClass.name}`}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-xl p-1.5 text-light-on-surface-variant hover:bg-light-surface-container-low"
+                className="border border-hairline p-1 text-muted hover:text-ink hover:border-border-strong"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
+            {formError && (
+              <div className="border border-[var(--border-danger)] px-3 py-2 text-xs font-semibold text-[var(--ink-danger)]">
+                {formError}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-light-on-surface-variant">
-                  Massar Code
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Massar Code *
                 </label>
                 <input
                   type="text"
                   required
-                  disabled={Boolean(editingCode)}
-                  value={form.code}
-                  onChange={(e) => setForm({ ...form, code: e.target.value })}
-                  className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 font-mono text-xs text-light-on-surface disabled:opacity-60 outline-none focus:border-light-primary"
+                  value={form.massarCode}
+                  onChange={(e) =>
+                    setForm({ ...form, massarCode: e.target.value.toUpperCase() })
+                  }
+                  placeholder="M134092811"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-accent"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-light-on-surface-variant">
-                  Full Name
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Gender
+                </label>
+                <select
+                  value={form.gender}
+                  onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                >
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Family Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.familyName}
+                  onChange={(e) =>
+                    setForm({ ...form, familyName: e.target.value })
+                  }
+                  placeholder="El Amrani"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  First Name *
                 </label>
                 <input
                   type="text"
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. Karim El Mansouri"
-                  className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 text-xs text-light-on-surface outline-none focus:border-light-primary"
+                  placeholder="Youssef"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Birth Date
+                </label>
+                <input
+                  type="date"
+                  value={form.birthDate}
+                  onChange={(e) =>
+                    setForm({ ...form, birthDate: e.target.value })
+                  }
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Birth Place
+                </label>
+                <input
+                  type="text"
+                  value={form.birthPlace}
+                  onChange={(e) =>
+                    setForm({ ...form, birthPlace: e.target.value })
+                  }
+                  placeholder="Casablanca"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                { key: "oe", label: "Oral Exam (/20)", max: 20, step: "0.25" },
-                { key: "ie", label: "In-Class (/20)", max: 20, step: "0.25" },
-                { key: "pRaw", label: "Participation", step: "1" },
-                { key: "bRaw", label: "Behavior (pen.)", step: "1" },
-                { key: "aRaw", label: "Absences", step: "1" },
-                { key: "nRaw", label: "Notebook (pen.)", step: "1" },
-              ].map((f) => (
-                <div key={f.key} className="space-y-1">
-                  <label className="text-[11px] font-semibold text-light-on-surface-variant">
-                    {f.label}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max={f.max}
-                    step={f.step}
-                    value={form[f.key]}
-                    onChange={(e) =>
-                      setForm({ ...form, [f.key]: Number(e.target.value) })
-                    }
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono tabular-nums text-xs text-light-on-surface outline-none focus:border-light-primary"
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div className="rounded-2xl bg-dark-surface-container-lowest p-3.5 flex items-center justify-between text-dark-on-surface">
-              <span className="text-xs text-dark-on-surface-variant">
-                Projected Normalized GPA
-              </span>
-              <span className="font-mono tabular-nums text-base font-bold text-dark-primary">
-                {projectedGpa.toFixed(2)} / 20
-              </span>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex justify-end gap-2 pt-2 border-t border-hairline">
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-2xl border border-light-outline-variant px-4 py-2 text-xs font-semibold text-light-on-surface hover:bg-light-surface-container-low"
+                className="border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-2xl bg-light-primary px-5 py-2 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container shadow-sm"
+                className="border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-5 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)]"
               >
-                {editingCode ? "Save Changes" : "Add Student"}
+                {editingStudent ? "Save Changes" : "Add Student"}
               </button>
             </div>
           </form>

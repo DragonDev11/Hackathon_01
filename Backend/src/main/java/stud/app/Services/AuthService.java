@@ -37,6 +37,7 @@ public class AuthService {
     private final GradingConfigRepo gradingConfigRepo;
     private final ClassEntityService classService;
     private final SchoolService schoolService;
+    private final SchoolYearService schoolYearService;
 
     @Transactional(readOnly = true)
     public boolean isInitialized() {
@@ -65,6 +66,11 @@ public class AuthService {
             .password(hashedPassword)
             .subject(subject)
             .build());
+
+        if (schoolYearRepo.count() == 0) {
+            int startYear = java.time.Year.now().getValue();
+            schoolYearService.createSchoolYear(startYear, startYear + 1);
+        }
 
         return AuthResponse.builder()
             .authenticated(true)
@@ -244,6 +250,11 @@ public class AuthService {
             .subject(subject)
             .build());
 
+        if (schoolYearRepo.count() == 0) {
+            int startYear = java.time.Year.now().getValue();
+            schoolYearService.createSchoolYear(startYear, startYear + 1);
+        }
+
         return AuthResponse.builder()
             .authenticated(true)
             .message("Onboarding completed successfully.")
@@ -315,6 +326,22 @@ public class AuthService {
             schoolRepo.save(school);
         }
         return getProfile(professorId);
+    }
+
+    public AuthResponse changePassword(Long professorId, PasswordChangeRequest req) {
+        Professor prof = professorRepo.findById(professorId)
+            .orElseThrow(() -> new ResourceNotFoundException("Professor not found: " + professorId));
+        if (req.getCurrentPassword() == null || !PasswordUtil.matches(req.getCurrentPassword(), prof.getPassword())) {
+            throw new BadRequestException("Current password is incorrect.");
+        }
+        String hashed = PasswordUtil.hash(req.getNewPassword());
+        prof.setPassword(hashed);
+        professorRepo.save(prof);
+        return AuthResponse.builder()
+            .authenticated(true)
+            .message("Password updated successfully.")
+            .professor(toDto(prof))
+            .build();
     }
 
     public ProfessorDTO assignClasses(Long professorId, List<Long> classIds) {

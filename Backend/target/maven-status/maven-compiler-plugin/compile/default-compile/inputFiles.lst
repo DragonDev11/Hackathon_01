@@ -1,59 +1,62 @@
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/AppApplication.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Config/DataInitializer.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Config/WebCorsConfig.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Controllers/AcademicController.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Controllers/AuthController.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Controllers/ClassController.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Controllers/ExcelController.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Controllers/GradingController.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Controllers/SchoolController.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Controllers/StudentController.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/DataTransmissionObjects/ApiDTOs.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/DataTransmissionObjects/GradingDTOs.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/DataTransmissionObjects/SchoolDTO.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/DataTransmissionObjects/StudentDTO.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/Activity.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/ActivityType.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/Assessment.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/ClassEntity.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/Exam.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/ExternalLink.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/Grade.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/GradingConfig.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/Professor.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/School.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/SchoolYear.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/Semester.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/Student.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/SubExam.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Entities/Subject.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Enums/Gender.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Exceptions/BadRequestException.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Exceptions/ConflictException.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Exceptions/GlobalExceptionHandler.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Exceptions/ResourceNotFoundException.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/ActivityRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/ActivityTypeRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/AssessmentRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/ClassEntityRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/ExamRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/ExternalLinkRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/GradeRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/GradingConfigRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/ProfessorRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/SchoolRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/SchoolYearRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/SemesterRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/StudentRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/SubExamRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Repositories/SubjectRepo.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Security/PasswordUtil.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/ActivityService.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/AssessmentService.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/AuthService.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/ClassEntityService.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/ExcelIntegrationService.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/GradingService.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/SchoolService.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/SchoolYearService.java
-/home/vixpir/Downloads/hackathon_01_webuild/Backend/src/main/java/stud/app/Services/StudentService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/AppApplication.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Config/DataInitializer.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Config/WebCorsConfig.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Controllers/AcademicController.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Controllers/AiController.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Controllers/AuthController.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Controllers/ClassController.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Controllers/ExcelController.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Controllers/GradingController.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Controllers/SchoolController.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Controllers/StudentController.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/DataTransmissionObjects/AiDTOs.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/DataTransmissionObjects/ApiDTOs.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/DataTransmissionObjects/GradingDTOs.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/DataTransmissionObjects/SchoolDTO.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/DataTransmissionObjects/StudentDTO.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/Activity.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/ActivityType.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/Assessment.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/ClassEntity.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/Exam.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/ExternalLink.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/Grade.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/GradingConfig.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/Professor.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/School.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/SchoolYear.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/Semester.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/Student.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/SubExam.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Entities/Subject.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Enums/Gender.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Exceptions/BadRequestException.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Exceptions/ConflictException.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Exceptions/GlobalExceptionHandler.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Exceptions/ResourceNotFoundException.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/ActivityRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/ActivityTypeRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/AssessmentRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/ClassEntityRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/ExamRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/ExternalLinkRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/GradeRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/GradingConfigRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/ProfessorRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/SchoolRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/SchoolYearRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/SemesterRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/StudentRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/SubExamRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Repositories/SubjectRepo.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Security/PasswordUtil.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/ActivityService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/AssessmentService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/AuthService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/ClassEntityService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/ExcelIntegrationService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/GeminiAiService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/GradingService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/SchoolService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/SchoolYearService.java
+/home/dragon/DragonLab/Coding/Web/weBuild Hackathon/Hackathon_01/Backend/src/main/java/stud/app/Services/StudentService.java

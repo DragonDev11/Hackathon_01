@@ -7,35 +7,60 @@ import {
   useNavigate,
 } from "react-router-dom";
 import {
-  GraduationCap,
-  LayoutDashboard,
+  LayoutGrid,
   Table2,
-  ArrowLeftRight,
-  Sparkles,
+  Settings,
+  ArrowUpDown,
+  MessageSquare,
   LogOut,
   Menu,
   X,
   ChevronDown,
-  ChevronRight,
+  Sun,
+  Moon,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useClassData } from "../context/ClassDataContext";
+import { useTheme } from "../context/ThemeContext";
 
 const ROUTE_TITLES = {
   "/dashboard": "Class Dashboard",
   "/gradebook": "Interactive Gradebook",
-  "/import-export": "Massar Excel Import & Export",
-  "/import": "Massar Excel Import & Export",
+  "/semesters": "Semesters Settings",
+  "/import-export": "Import / Export",
+  "/import": "Import / Export",
   "/chatai": "AI Pedagogical Assistant",
   "/profile": "Teacher Profile & Settings",
 };
 
 const NAV_ITEMS = [
-  { to: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+  { to: "/dashboard", label: "Dashboard", Icon: LayoutGrid },
   { to: "/gradebook", label: "Gradebook", Icon: Table2 },
-  { to: "/import-export", label: "Import / Export", Icon: ArrowLeftRight },
-  { to: "/chatai", label: "AI Chat", Icon: Sparkles },
+  { to: "/semesters", label: "Semesters Settings", Icon: Settings },
+  { to: "/import-export", label: "Import / Export", Icon: ArrowUpDown },
+  { to: "/chatai", label: "AI Chat", Icon: MessageSquare },
 ];
+
+function NoqtaEmblem() {
+  return (
+    <svg
+      width="32"
+      height="32"
+      viewBox="0 0 32 32"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="shrink-0"
+      aria-hidden="true"
+    >
+      <rect x="4" y="4" width="24" height="24" stroke="currentColor" strokeWidth="1.25" />
+      <line x1="4" y1="4" x2="28" y2="28" stroke="currentColor" strokeWidth="1" />
+      <line x1="28" y1="4" x2="4" y2="28" stroke="currentColor" strokeWidth="1" />
+      <rect x="10" y="10" width="12" height="12" fill="var(--bg-rail)" stroke="currentColor" strokeWidth="1.25" />
+      <rect x="14" y="14" width="4" height="4" fill="var(--accent)" />
+    </svg>
+  );
+}
 
 export default function AppLayout({
   children,
@@ -43,25 +68,37 @@ export default function AppLayout({
   headerActions: propActions,
 }) {
   const { user, logout } = useAuth() || {};
-  const { classList } = useClassData();
+  const {
+    classList,
+    selectedClassId,
+    setSelectedClassId,
+    selectedClass,
+    semesters,
+    selectedSemesterId,
+    setSelectedSemesterId,
+    selectedSemester,
+    selectedYear,
+  } = useClassData();
+  const { isDark, toggleTheme } = useTheme();
+
   const location = useLocation();
   const navigate = useNavigate();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [selectedClass, setSelectedClass] = useState(
-    () => classList[0]?.id || "2BAC PC1",
-  );
   const [classMenuOpen, setClassMenuOpen] = useState(false);
+  const [semMenuOpen, setSemMenuOpen] = useState(false);
   const [slotActions, setSlotActions] = useState(null);
 
-  const activeClassObj = classList.find((c) => c.id === selectedClass) ||
-    classList[0] || { id: "2BAC PC1", shortSem: "S1", count: 0 };
-
-  const pageTitle = title || ROUTE_TITLES[location.pathname] || "MassarAI";
+  const pageTitle =
+    title ||
+    (location.pathname.startsWith("/students/")
+      ? "Student Profile"
+      : ROUTE_TITLES[location.pathname]) ||
+    "Noqta";
   const resolvedActions = propActions ?? slotActions;
 
-  const teacherName = user?.name || user?.fullName || "Prof. Nadia Hmichi";
-  const teacherEmail = user?.email || "hmichi@school.ma";
+  const teacherName = user?.fullName || user?.name || user?.username || "Teacher";
+  const teacherSubtitle = user?.subjectName || user?.username || "Educator";
   const initials =
     teacherName
       .replace(/^Prof\.?\s*/i, "")
@@ -70,11 +107,12 @@ export default function AppLayout({
       .slice(0, 2)
       .map((p) => p[0])
       .join("")
-      .toUpperCase() || "NH";
+      .toUpperCase() || "TR";
 
   useEffect(() => {
     setSidebarOpen(false);
     setClassMenuOpen(false);
+    setSemMenuOpen(false);
   }, [location.pathname]);
 
   const handleLogout = () => {
@@ -85,33 +123,33 @@ export default function AppLayout({
   const isProfileActive = location.pathname === "/profile";
 
   return (
-    <div className="min-h-screen flex bg-light-background text-light-on-surface font-body">
-      {/* Mobile Sidebar Backdrop */}
+    <div className="min-h-screen flex bg-canvas text-ink font-body">
+      {/* Mobile Sidebar Backdrop (flat opaque overlay, no blur) */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-black/45 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Viewport-Pinned Dark Sidebar */}
+      {/* Fixed Sharp Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 shrink-0 flex flex-col bg-dark-surface-container-lowest text-dark-on-surface border-r border-dark-outline-variant/60 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-[228px] shrink-0 flex flex-col bg-rail text-ink border-r border-border-strong transition-transform duration-150 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         {/* Brand Header */}
-        <div className="shrink-0 h-16 px-5 flex items-center justify-between border-b border-dark-outline-variant/50">
-          <Link to="/dashboard" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-dark-primary-container text-light-on-primary-container shadow-sm">
-              <GraduationCap className="h-5 w-5" />
-            </span>
-            <div>
-              <div className="font-headline text-base font-bold leading-none tracking-tight text-dark-on-surface">
-                Massar<span className="text-dark-primary">AI</span>
+        <div className="shrink-0 h-[84px] px-4 flex items-center justify-between border-b border-hairline">
+          <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0">
+            <NoqtaEmblem />
+            <div className="min-w-0">
+              <div className="font-headline text-[19px] font-bold leading-none tracking-tight text-ink">
+                Noqta
               </div>
-              <div className="text-[10px] font-mono text-dark-on-surface-variant mt-0.5">
-                Teacher Workspace
+              <div className="text-[9.5px] font-mono uppercase tracking-[0.06em] text-muted mt-1 truncate">
+                {selectedYear
+                  ? `${selectedYear.startYear}/${selectedYear.endYear} ACADEMIC YEAR`
+                  : "ACADEMIC WORKSPACE"}
               </div>
             </div>
           </Link>
@@ -119,146 +157,234 @@ export default function AppLayout({
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden rounded-xl p-1.5 text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-dark-on-surface"
+            className="lg:hidden border border-hairline p-1 text-muted hover:text-ink hover:border-border-strong"
             aria-label="Close navigation menu"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Scrollable Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
-          <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-dark-on-surface-variant/80">
+        {/* Navigation Links */}
+        <nav className="flex-1 overflow-y-auto py-4">
+          <div className="px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
             Workspace
           </div>
 
-          {NAV_ITEMS.map(({ to, label, Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-all ${
-                  isActive
-                    ? "bg-dark-secondary-container text-dark-primary font-semibold shadow-xs"
-                    : "text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-dark-on-surface"
-                }`
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          <div className="flex flex-col">
+            {NAV_ITEMS.map(({ to, label, Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 px-4 py-2.5 text-[13px] transition-colors ${
+                    isActive
+                      ? "relative z-10 -mr-px bg-surface text-ink font-semibold border-y border-r border-border-strong border-l-[3px] border-l-accent pl-[13px]"
+                      : "text-muted hover:text-ink hover:bg-subtle border-y border-transparent border-l-[3px] border-l-transparent pl-[13px]"
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+                <span className="truncate">{label}</span>
+              </NavLink>
+            ))}
+          </div>
         </nav>
 
-        {/* Pinned Bottom Teacher Profile Card */}
-        <div className="shrink-0 border-t border-dark-outline-variant/50 p-3 space-y-2">
-          <Link
-            to="/profile"
-            className={`group flex items-center gap-3 rounded-2xl p-2.5 transition-all ${
-              isProfileActive
-                ? "bg-dark-secondary-container ring-1 ring-dark-primary/40"
-                : "bg-dark-surface-container-low hover:bg-dark-surface-container"
-            }`}
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-dark-primary-container text-xs font-headline font-bold text-light-on-primary-container">
-              {initials}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-dark-on-surface">
-                {teacherName}
-              </p>
-              <p className="truncate text-[11px] text-dark-on-surface-variant">
-                {teacherEmail}
-              </p>
-            </div>
-            <ChevronRight
-              className={`h-4 w-4 shrink-0 transition-transform ${
-                isProfileActive
-                  ? "text-dark-primary"
-                  : "text-dark-on-surface-variant group-hover:translate-x-0.5 group-hover:text-dark-on-surface"
-              }`}
-            />
-          </Link>
-
+        {/* Pinned Bottom Theme Toggle & Account Box */}
+        <div className="shrink-0 p-3 space-y-2 border-t border-hairline">
           <button
             type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 rounded-2xl border border-dark-outline-variant/70 px-3 py-2 text-xs font-semibold text-dark-on-surface-variant hover:border-dark-tertiary/60 hover:text-dark-tertiary hover:bg-dark-surface-container transition-colors"
+            onClick={toggleTheme}
+            className="w-full flex items-center justify-between border border-hairline bg-surface px-3 py-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-ink hover:border-border-strong transition-colors"
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Sign Out
+            <span className="inline-flex items-center gap-2">
+              {isDark ? (
+                <Sun className="h-3.5 w-3.5 text-accent" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 text-ink" />
+              )}
+              {isDark ? "Light Mode" : "Dark Mode"}
+            </span>
+            <span className="text-[10px] text-muted">
+              {isDark ? "DARK" : "LIGHT"}
+            </span>
           </button>
+
+          <div
+            className={`flex items-center justify-between gap-2 border p-2.5 bg-surface ${
+              isProfileActive ? "border-accent" : "border-border-strong"
+            }`}
+          >
+            <Link to="/profile" className="min-w-0 flex-1 group">
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink truncate group-hover:text-accent transition-colors">
+                <span className="font-mono text-[10px] font-bold px-1 border border-border-strong bg-rail text-ink shrink-0">
+                  {initials}
+                </span>
+                <span className="truncate">{teacherName}</span>
+              </div>
+              <div className="text-[11px] text-muted truncate mt-0.5">
+                {teacherSubtitle}
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="shrink-0 flex h-8 w-8 items-center justify-center border border-border-strong bg-surface text-ink hover:bg-[var(--btn-primary-bg)] hover:text-[var(--btn-primary-ink)] hover:border-[var(--btn-primary-bg)] transition-colors"
+              title="Sign Out"
+              aria-label="Sign Out"
+            >
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Main Column */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* Sticky Light Top Bar */}
-        <header className="sticky top-0 z-30 h-16 shrink-0 border-b border-light-outline-variant/70 bg-light-surface/95 backdrop-blur px-4 sm:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        {/* Crisp Top Header Bar matching image_light.jpg */}
+        <header className="sticky top-0 z-30 shrink-0 min-h-[84px] border-b border-border-strong bg-surface px-4 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden rounded-2xl border border-light-outline-variant p-2 text-light-on-surface-variant hover:text-light-on-surface"
+              className="lg:hidden mt-0.5 border border-border-strong p-2 text-ink hover:bg-subtle"
               aria-label="Open navigation menu"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" />
             </button>
 
-            <h1 className="truncate font-headline text-base sm:text-lg font-bold text-light-on-surface">
-              {pageTitle}
-            </h1>
+            <div className="min-w-0 space-y-1.5">
+              <h1 className="truncate font-headline text-[19px] sm:text-[21px] font-bold leading-tight tracking-tight text-ink">
+                {pageTitle}
+              </h1>
 
-            {/* Live Class Switcher */}
-            <div className="relative hidden md:block">
-              <button
-                type="button"
-                onClick={() => setClassMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-2 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3 py-1.5 text-xs font-semibold text-light-on-surface hover:border-light-primary/60 transition-colors"
-              >
-                <span className="h-2 w-2 rounded-full bg-light-primary" />
-                <span className="font-mono">{activeClassObj.id}</span>
-                <span className="text-light-on-surface-variant font-normal">
-                  ({activeClassObj.shortSem})
-                </span>
-                <ChevronDown className="h-3.5 w-3.5 text-light-on-surface-variant" />
-              </button>
+              {/* Class & Semester Switchers on second row like reference */}
+              <div className="flex flex-wrap items-center gap-2">
+                {classList.length > 0 ? (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClassMenuOpen((v) => !v);
+                        setSemMenuOpen(false);
+                      }}
+                      className="inline-flex items-center gap-2 border border-border-strong bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink hover:bg-subtle transition-colors"
+                    >
+                      <span className="h-1.5 w-1.5 bg-accent shrink-0" />
+                      <span className="font-mono">{selectedClass?.name}</span>
+                      <span className="font-mono tabular-nums text-muted font-normal">
+                        ({selectedClass?.studentCount ?? 0})
+                      </span>
+                      <ChevronDown className="h-3.5 w-3.5 text-muted" />
+                    </button>
 
-              {classMenuOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-10"
-                    onClick={() => setClassMenuOpen(false)}
-                  />
-                  <div className="absolute left-0 mt-2 z-20 w-56 rounded-2xl border border-light-outline-variant bg-light-surface p-1.5 shadow-lg">
-                    {classList.map((cls) => (
-                      <button
-                        key={cls.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedClass(cls.id);
-                          setClassMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs transition-colors ${
-                          cls.id === selectedClass
-                            ? "bg-light-secondary-container text-light-on-secondary-container font-semibold"
-                            : "text-light-on-surface hover:bg-light-surface-container-low"
-                        }`}
-                      >
-                        <span className="font-mono">{cls.id}</span>
-                        <span className="font-mono tabular-nums text-[11px] opacity-75">
-                          {cls.count} students
-                        </span>
-                      </button>
-                    ))}
+                    {classMenuOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-10"
+                          onClick={() => setClassMenuOpen(false)}
+                        />
+                        <div className="absolute left-0 mt-1 z-20 w-56 max-h-72 overflow-y-auto border border-border-strong bg-surface">
+                          {classList.map((cls) => (
+                            <button
+                              key={cls.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedClassId(cls.id);
+                                setClassMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 text-xs border-b border-hairline last:border-b-0 transition-colors ${
+                                cls.id === selectedClassId
+                                  ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)] font-semibold"
+                                  : "text-ink hover:bg-subtle"
+                              }`}
+                            >
+                              <span className="font-mono truncate">{cls.name}</span>
+                              <span className="font-mono tabular-nums text-[11px] opacity-80 shrink-0 ml-2">
+                                {cls.count}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </div>
-                </>
-              )}
+                ) : (
+                  <Link
+                    to="/import-export"
+                    className="inline-flex items-center gap-1.5 border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-accent hover:bg-subtle"
+                  >
+                    + Import Classes
+                  </Link>
+                )}
+
+                {semesters.length > 0 && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSemMenuOpen((v) => !v);
+                        setClassMenuOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 border border-border-strong bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink hover:bg-subtle transition-colors"
+                    >
+                      <span className="font-mono">
+                        S{selectedSemester?.number ?? 1}
+                      </span>
+                      <span className="font-mono tabular-nums text-muted font-normal">
+                        ({Number(selectedSemester?.weight ?? 0).toFixed(0)}%)
+                      </span>
+                      <ChevronDown className="h-3.5 w-3.5 text-muted" />
+                    </button>
+
+                    {semMenuOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-10"
+                          onClick={() => setSemMenuOpen(false)}
+                        />
+                        <div className="absolute left-0 mt-1 z-20 w-52 border border-border-strong bg-surface">
+                          {semesters.map((sem) => (
+                            <button
+                              key={sem.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedSemesterId(sem.id);
+                                setSemMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 text-xs border-b border-hairline transition-colors ${
+                                sem.id === selectedSemesterId
+                                  ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)] font-semibold"
+                                  : "text-ink hover:bg-subtle"
+                              }`}
+                            >
+                              <span>Semester {sem.number}</span>
+                              <span className="font-mono tabular-nums text-[11px] opacity-80">
+                                {Number(sem.weight ?? 0).toFixed(0)}%
+                              </span>
+                            </button>
+                          ))}
+                          <Link
+                            to="/semesters"
+                            onClick={() => setSemMenuOpen(false)}
+                            className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold text-accent hover:bg-subtle"
+                          >
+                            <SlidersHorizontal className="h-3 w-3" />
+                            Configure Semesters
+                          </Link>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Per-Page Header Action Slot */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {resolvedActions}
           </div>
         </header>
@@ -268,8 +394,10 @@ export default function AppLayout({
           {children || (
             <Outlet
               context={{
+                selectedClassId,
                 selectedClass,
-                setSelectedClass,
+                selectedSemesterId,
+                selectedSemester,
                 setHeaderActions: setSlotActions,
               }}
             />

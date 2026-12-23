@@ -1,49 +1,74 @@
 @layer legacy, theme, base, components, utilities;
 @import "tailwindcss";
+@import "../styles/tokens.css";
 
 @theme {
-  --color-dark-primary-container: #20372d;
-  --color-dark-on-primary: #0b1411;
-  --color-dark-on-primary-container: #c7e8d5;
-  --color-dark-surface-container-lowest: #0b1411;
-  --color-dark-surface-container: #15211c;
-  --color-dark-surface-container-low: #101a16;
-  --color-dark-surface-container-high: #1e2c26;
-  --color-dark-surface: #15211c;
-  --color-dark-on-surface: #e5eee9;
-  --color-dark-on-surface-variant: #b2c2b9;
-  --color-dark-secondary-container: #20372d;
-  --color-dark-on-secondary-container: #c7e8d5;
-  --color-dark-outline-variant: #394b42;
-  --color-dark-primary: #68dba9;
-  --color-dark-tertiary: #a7c7b5;
+  /* Map all semantic Tailwind color tokens to our strict 4-role CSS variables
+     so both Light and Dark modes stay perfectly cohesive everywhere. */
+  --color-dark-primary-container: var(--bg-subtle);
+  --color-dark-on-primary: var(--btn-primary-ink);
+  --color-dark-on-primary-container: var(--ink-primary);
+  --color-dark-surface-container-lowest: var(--bg-rail);
+  --color-dark-surface-container: var(--bg-surface);
+  --color-dark-surface-container-low: var(--bg-canvas);
+  --color-dark-surface-container-high: var(--bg-subtle);
+  --color-dark-surface: var(--bg-surface);
+  --color-dark-on-surface: var(--ink-primary);
+  --color-dark-on-surface-variant: var(--ink-muted);
+  --color-dark-secondary-container: var(--bg-subtle);
+  --color-dark-on-secondary-container: var(--ink-primary);
+  --color-dark-outline-variant: var(--border-strong);
+  --color-dark-primary: var(--accent);
+  --color-dark-tertiary: var(--ink-muted);
 
-  --color-light-background: #f0f4f1;
-  --color-light-surface: #fbfdfb;
-  --color-light-surface-container-low: #f0f4f1;
-  --color-light-surface-container: #e9efeb;
-  --color-light-on-surface: #18211c;
-  --color-light-on-surface-variant: #53645a;
-  --color-light-outline: #7a8980;
-  --color-light-outline-variant: #c5d0c9;
-  --color-light-primary: #08784f;
-  --color-light-on-primary: #ffffff;
-  --color-light-primary-container: #d0f2df;
-  --color-light-secondary: #53645a;
-  --color-light-secondary-container: #d0f2df;
-  --color-light-on-secondary-container: #064d32;
-  --color-light-tertiary: #53645a;
-  --color-light-tertiary-container: #e3ece6;
-  --color-light-error: #ba1a1a;
-  --color-light-error-container: #ffdad6;
-  --color-light-on-error: #ffffff;
-  --color-light-on-error-container: #410002;
+  --color-light-background: var(--bg-canvas);
+  --color-light-surface: var(--bg-surface);
+  --color-light-surface-container-low: var(--bg-rail);
+  --color-light-surface-container: var(--bg-subtle);
+  --color-light-on-surface: var(--ink-primary);
+  --color-light-on-surface-variant: var(--ink-muted);
+  --color-light-outline: var(--ink-muted);
+  --color-light-outline-variant: var(--border-hairline);
+  --color-light-primary: var(--accent);
+  --color-light-on-primary: var(--accent-ink);
+  --color-light-primary-container: var(--accent-hover);
+  --color-light-secondary: var(--ink-muted);
+  --color-light-secondary-container: var(--bg-subtle);
+  --color-light-on-secondary-container: var(--ink-primary);
+  --color-light-tertiary: var(--ink-muted);
+  --color-light-tertiary-container: var(--bg-subtle);
+  --color-light-error: var(--ink-danger);
+  --color-light-error-container: var(--bg-danger);
+  --color-light-on-error: var(--bg-surface);
+  --color-light-on-error-container: var(--ink-danger);
+
+  /* Explicit sharp-ledger Tailwind color utilities */
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-rail: var(--bg-rail);
+  --color-subtle: var(--bg-subtle);
+  --color-ink: var(--ink-primary);
+  --color-muted: var(--ink-muted);
+  --color-hairline: var(--border-hairline);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
 
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-headline: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   --font-label: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, monospace;
+
+  /* Strictly sharp radii */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-full: 0px;
 
   --text-display-lg-mobile: 2.5rem;
   --text-display-lg: 3.5rem;
@@ -68,8 +93,8 @@
   --spacing-gutter-lg: 1.5rem;
   --spacing-gutter-xl: 2rem;
 
-  --transition-duration-state-change: 200ms;
-  --transition-duration-surface-enter: 220ms;
+  --transition-duration-state-change: 150ms;
+  --transition-duration-surface-enter: 180ms;
   --ease-state-change: cubic-bezier(0.2, 0, 0, 1);
   --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -84,17 +109,4 @@
   white-space: nowrap;
   direction: ltr;
   vertical-align: middle;
-}
-
-.bg-geometric-grid {
-  background-image:
-    linear-gradient(to right, rgba(236, 242, 236, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(236, 242, 236, 0.05) 1px, transparent 1px);
-  background-size: 48px 48px;
-}
-
-.bg-emerald-ambient {
-  background:
-    radial-gradient(640px circle at 22% 28%, rgba(104, 219, 169, 0.14), transparent 60%),
-    radial-gradient(520px circle at 78% 72%, rgba(0, 133, 93, 0.16), transparent 65%);
 }

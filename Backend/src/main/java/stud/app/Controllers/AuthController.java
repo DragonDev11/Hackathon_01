@@ -55,6 +55,14 @@ public class AuthController {
         return authService.updateProfile(professorId, request);
     }
 
+    @PutMapping("/professors/{professorId}/password")
+    public AuthResponse changePassword(
+        @PathVariable Long professorId,
+        @RequestBody PasswordChangeRequest request
+    ) {
+        return authService.changePassword(professorId, request);
+    }
+
     @PutMapping("/professors/{professorId}/classes")
     public ProfessorDTO assignClasses(@PathVariable Long professorId, @RequestBody List<Long> classIds) {
         return authService.assignClasses(professorId, classIds);
