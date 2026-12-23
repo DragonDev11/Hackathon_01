@@ -28,6 +28,7 @@ const DEFAULT_CLASSES = [
 const ROUTE_TITLES = {
   "/dashboard": "Class Dashboard",
   "/gradebook": "Interactive Gradebook",
+  "/import-export": "Massar Excel Import & Export",
   "/import": "Massar Excel Import & Export",
 };
 
@@ -56,7 +57,6 @@ export default function AppLayout({
   const pageTitle =
     title || ROUTE_TITLES[location.pathname] || "Teacher Workspace";
 
-  // Close mobile drawer & reset page-specific header actions on route change
   useEffect(() => {
     setSidebarOpen(false);
     setClassMenuOpen(false);
@@ -91,10 +91,10 @@ export default function AppLayout({
       )}
 
       <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[260px_1fr]">
-        {/* SHARED DARK SIDEBAR */}
+        {/* FIXED / PINNED DARK SIDEBAR */}
         <aside
           aria-label="Workspace Navigation"
-          className={`fixed inset-y-0 left-0 z-50 w-64 lg:w-auto lg:static lg:z-auto min-h-screen transition-transform duration-surface-enter ease-surface-enter bg-dark-surface-container-lowest text-dark-on-surface border-r border-dark-outline-variant flex flex-col justify-between overflow-hidden ${
+          className={`fixed inset-y-0 left-0 z-50 w-64 h-screen lg:w-auto lg:sticky lg:top-0 lg:z-auto transition-transform duration-surface-enter ease-surface-enter bg-dark-surface-container-lowest text-dark-on-surface border-r border-dark-outline-variant flex flex-col justify-between overflow-hidden ${
             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           }`}
         >
@@ -107,7 +107,7 @@ export default function AppLayout({
             className="absolute inset-0 bg-emerald-ambient pointer-events-none"
           />
 
-          <div className="relative z-10 flex flex-col gap-gutter-lg p-gutter-lg">
+          <div className="relative z-10 flex-1 overflow-y-auto flex flex-col gap-gutter-lg p-gutter-lg">
             {/* Brand Header */}
             <div className="flex items-start justify-between gap-gutter-sm">
               <Link to="/" className="flex flex-col gap-gutter-xs">
@@ -169,8 +169,8 @@ export default function AppLayout({
             </nav>
           </div>
 
-          {/* Bottom Teacher Profile */}
-          <footer className="relative z-10 p-gutter-lg border-t border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+          {/* Bottom Teacher Profile (always pinned at bottom of viewport) */}
+          <footer className="relative z-10 shrink-0 p-gutter-lg border-t border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
             <div className="flex items-center gap-gutter-sm min-w-0">
               <div className="w-9 h-9 rounded-full bg-dark-secondary-container border border-dark-outline-variant text-dark-primary flex items-center justify-center font-label text-label-md shrink-0">
                 {teacherInitials}
@@ -262,7 +262,6 @@ export default function AppLayout({
                 )}
               </div>
 
-              {/* Optional per-page header buttons (e.g. "+ Add Student" or "Download Sample .xlsx") */}
               {propActions || slotActions}
             </div>
           </header>
