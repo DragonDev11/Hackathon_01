@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Students — Student Management System</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!SMS.auth.require()) throw new Error("Not authenticated");
+
+    /* ---------- Resolve class from URL ---------- */
+    const params = new URLSearchParams(window.location.search);
+    const requestedClassId = params.get("classId");
+    const cls = SMS.mock.classes.find(c => c.id === requestedClassId) || SMS.mock.classes[0];
+
+    SMS.renderShell({
+      activeHref: "students.html",
+      title: "Students",
+      subtitle: `Manage student records for ${cls.name}`,
+      breadcrumbs: [
+        { label: "My Classes", href: "classes.html" },
+        { label: cls.name, href: `class-details.html?id=${encodeURIComponent(cls.id)}` },
+        { label: "Students" }
+      ],
+      contextHtml: `<span>Class <strong>${SMS.escape(cls.name)}</strong></span>`
+    });
+
+    /* ---------- State ---------- */
+    const state = {
+      search: "",
+      status: "all",      // all | active | archived
+      sort: "name-asc"    // name-asc | name-desc | massar-asc
+    };
+
+    /* ---------- Helpers ---------- */
+    function getClassStudents() {
+      return SMS.mock.students.filter(s => s.classId === cls.id);
+    }
+
+    function applyFiltersAndSort() {
+      let rows = getClassStudents();
+      if (state.status !== "all") {
+        rows = rows.filter(s => s.status === state.status);
+      }
+      const q = state.search.trim().toLowerCase();
+      if (q) {
+        rows = rows.filter(s =>
+          s.fullName.toLowerCase().includes(q) ||
+          s.massar.toLowerCase().includes(q) ||
+          s.id.toLowerCase().includes(q)
+        );
+      }
+      const collator = new Intl.Collator("fr", { sensitivity: "base" });
+      if (state.sort === "name-asc") {
+        rows.sort((a, b) => collator.compare(a.fullName, b.fullName));
+      } else if (state.sort === "name-desc") {
+        rows.sort((a, b) => collator.compare(b.fullName, a.fullName));
+      } else if (state.sort === "massar-asc") {
+        rows.sort((a, b) => a.massar.localeCompare(b.massar));
+      }
+      return rows;
+    }
+
+    function statusBadge(status) {
+      return status === "active"
+        ? `<span class="badge badge-success">Active</span>`
+        : `<span class="badge badge-neutral">Archived</span>`;
+    }
+
+    function classCounts() {
+      const all = getClassStudents();
+      return {
+        all: all.length,
+        active: all.filter(s => s.status === "active").length,
+        archived: all.filter(s => s.status === "archived").length
+      };
+    }
+
+    /* ---------- Page markup ---------- */
+    const root = document.getElementById("page-root");
+    const counts = classCounts();
+
+    root.innerHTML = `
+      <!-- Toolbar -->
+      <section class="card card-pad toolbar" aria-label="Filters">
+        <div class="toolbar-row">
+          <div class="toolbar-field grow">
+            <label for="search" class="toolbar-label">Search</label>
+            <input class="input" id="search" type="search"
+                   placeholder="Student name or Massar code…" />
+          </div>
+          <div class="toolbar-field">
+            <label for="status" class="toolbar-label">Status</label>
+            <select class="select" id="status">
+              <option value="all">All (${counts.all})</option>
+              <option value="active">Active (${counts.active})</option>
+              <option value="archived">Archived (${counts.archived})</option>
+            </select>
+          </div>
+          <div class="toolbar-field">
+            <label for="sort" class="toolbar-label">Sort</label>
+            <select class="select" id="sort">
+              <option value="name-asc">Name A→Z</option>
+              <option value="name-desc">Name Z→A</option>
+              <option value="massar-asc">Massar code</option>
+            </select>
+          </div>
+          <div class="toolbar-field toolbar-actions">
+            <button class="btn btn-primary" id="add-btn">+ Add student</button>
+          </div>
+        </div>
+      </section>
+
+      <p class="result-count text-muted" id="result-count"></p>
+
+      <!-- Table -->
+      <section id="students-table" aria-label="Students"></section>
+    `;
+
+    const searchInput = document.getElementById("search");
+    const statusSelect = document.getElementById("status");
+    const sortSelect = document.getElementById("sort");
+    const tableEl = document.getElementById("students-table");
+    const countEl = document.getElementById("result-count");
+
+    function renderTable() {
+      const rows = applyFiltersAndSort();
+      countEl.textContent = `${rows.length} student${rows.length === 1 ? "" : "s"} shown`;
+
+      if (!rows.length) {
+        tableEl.innerHTML = `
+          <div class="card empty-state">
+            <div class="icon">◉</div>
+            <h3>${getClassStudents().length ? "No students match your filters" : "No students in this class yet"}</h3>
+            <p class="text-muted">
+              ${getClassStudents().length
+                ? "Try clearing the search or changing the status filter."
+                : "You can import students from a Massar Excel file or add one manually."}
+            </p>
+            <div class="flex gap-2" style="justify-content:center">
+              ${getClassStudents().length
+                ? `<button class="btn btn-secondary btn-sm" id="clear-filters">Clear filters</button>`
+                : `<a class="btn btn-primary btn-sm" href="import.html">Import students</a>
+                   <button class="btn btn-secondary btn-sm" id="empty-add-btn">Add manually</button>`}
+            </div>
+          </div>`;
+
+        const clear = document.getElementById("clear-filters");
+        if (clear) clear.onclick = () => {
+          state.search = ""; state.status = "all";
+          searchInput.value = ""; statusSelect.value = "all";
+          renderTable();
+        };
+        const emptyAdd = document.getElementById("empty-add-btn");
+        if (emptyAdd) emptyAdd.onclick = () => openStudentModal(null);
+        return;
+      }
+
+      tableEl.innerHTML = `
+        <div class="card">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Full name</th>
+                <th>Massar code</th>
+                <th>Class</th>
+                <th>Status</th>
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((s) => `
+                <tr>
+                  <td>
+                    <a class="student-link" href="student-profile.html?id=${encodeURIComponent(s.id)}">
+                      <strong>${SMS.escape(s.fullName)}</strong>
+                    </a>
+                  </td>
+                  <td class="mono">${SMS.escape(s.massar || "—")}</td>
+                  <td>${SMS.escape(cls.name)}</td>
+                  <td>${statusBadge(s.status)}</td>
+                  <td class="num">
+                    <div class="row-actions">
+                      <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${s.id}">Edit</button>
+                      ${s.status === "active"
+                        ? `<button class="btn btn-secondary btn-sm" data-action="archive" data-id="${s.id}">Archive</button>`
+                        : `<button class="btn btn-secondary btn-sm" data-action="restore" data-id="${s.id}">Restore</button>`}
+                      <button class="btn btn-ghost btn-sm text-danger" data-action="delete" data-id="${s.id}">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>`;
+
+      tableEl.querySelectorAll("[data-action]").forEach((btn) => {
+        btn.onclick = () => handleRowAction(btn.dataset.action, btn.dataset.id);
+      });
+    }
+
+    /* ---------- Row actions ---------- */
+    async function handleRowAction(action, studentId) {
+      const student = SMS.mock.students.find(s => s.id === studentId);
+      if (!student) return;
+
+      if (action === "edit") {
+        openStudentModal(student);
+        return;
+      }
+
+      if (action === "archive") {
+        const ok = await SMS.confirm({
+          title: "Archive student?",
+          message: `${student.fullName} will be excluded from active class calculations and rankings. Academic history is preserved and can be restored later.`,
+          confirmLabel: "Archive"
+        });
+        if (!ok) return;
+        student.status = "archived";
+        SMS.toast(`${student.fullName} archived`, "success");
+        refreshAfterMutation();
+        return;
+      }
+
+      if (action === "restore") {
+        const ok = await SMS.confirm({
+          title: "Restore student?",
+          message: `${student.fullName} will be included again in active class calculations and rankings.`,
+          confirmLabel: "Restore"
+        });
+        if (!ok) return;
+        student.status = "active";
+        SMS.toast(`${student.fullName} restored`, "success");
+        refreshAfterMutation();
+        return;
+      }
+
+      if (action === "delete") {
+        const ok = await SMS.confirm({
+          title: "Delete student permanently?",
+          message: `This will permanently remove ${student.fullName} and their associated academic history (marks, calculated results). This action cannot be undone. If you want to keep the history, use Archive instead.`,
+          confirmLabel: "Delete permanently",
+          danger: true
+        });
+        if (!ok) return;
+        const idx = SMS.mock.students.findIndex(s => s.id === student.id);
+        if (idx >= 0) SMS.mock.students.splice(idx, 1);
+        delete SMS.mock.marks[student.id];
+        SMS.toast(`${student.fullName} deleted`, "success");
+        refreshAfterMutation();
+      }
+    }
+
+    function refreshAfterMutation() {
+      // Recompute counts and re-render toolbar badges + table
+      const c = classCounts();
+      statusSelect.innerHTML = `
+        <option value="all">All (${c.all})</option>
+        <option value="active">Active (${c.active})</option>
+        <option value="archived">Archived (${c.archived})</option>`;
+      statusSelect.value = state.status;
+      renderTable();
+    }
+
+    /* ---------- Add / Edit modal (FR-14, FR-15) ---------- */
+    function openStudentModal(student) {
+      const isEdit = !!student;
+      const overlay = document.createElement("div");
+      overlay.className = "modal-overlay";
+      overlay.innerHTML = `
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          <h3 id="modal-title">${isEdit ? "Edit student" : "Add student"}</h3>
+          <form id="student-form" novalidate>
+            <div class="field">
+              <label for="sf-first">First name</label>
+              <input class="input" id="sf-first" type="text"
+                     value="${isEdit ? SMS.escape(student.firstName) : ""}" required />
+              <div class="field-error" id="sf-first-error"></div>
+            </div>
+            <div class="field">
+              <label for="sf-last">Last name</label>
+              <input class="input" id="sf-last" type="text"
+                     value="${isEdit ? SMS.escape(student.lastName) : ""}" required />
+              <div class="field-error" id="sf-last-error"></div>
+            </div>
+            <div class="field">
+              <label for="sf-massar">Massar code</label>
+              <input class="input" id="sf-massar" type="text"
+                     value="${isEdit ? SMS.escape(student.massar) : ""}"
+                     placeholder="e.g. G139045678" />
+              <div class="field-error" id="sf-massar-error"></div>
+              <div class="hint">Unique within the class. Required by the Massar export workflow.</div>
+            </div>
+            <div class="field">
+              <label for="sf-gender">Gender</label>
+              <select class="select" id="sf-gender">
+                <option value="M" ${isEdit && student.gender === "M" ? "selected" : ""}>Male</option>
+                <option value="F" ${isEdit && student.gender === "F" ? "selected" : ""}>Female</option>
+              </select>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-secondary" id="sf-cancel">Cancel</button>
+              <button type="submit" class="btn btn-primary">${isEdit ? "Save changes" : "Add student"}</button>
+            </div>
+          </form>
+        </div>`;
+      document.body.appendChild(overlay);
+
+      const close = () => overlay.remove();
+      overlay.querySelector("#sf-cancel").onclick = close;
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+      document.addEventListener("keydown", function esc(e) {
+        if (e.key === "Escape") { document.removeEventListener("keydown", esc); close(); }
+      });
+
+      const form = overlay.querySelector("#student-form");
+      form.querySelector("#sf-first").focus();
+
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const firstName = form.querySelector("#sf-first").value.trim();
+        const lastName = form.querySelector("#sf-last").value.trim();
+        const massar = form.querySelector("#sf-massar").value.trim();
+        const gender = form.querySelector("#sf-gender").value;
+
+        let ok = true;
+        const setErr = (id, msg) => {
+          const el = form.querySelector(`#${id}-error`);
+          const inp = form.querySelector(`#${id}`);
+          if (msg) { el.textContent = msg; el.classList.add("visible"); inp.classList.add("error"); ok = false; }
+          else { el.classList.remove("visible"); inp.classList.remove("error"); }
+        };
+        setErr("sf-first", firstName ? "" : "First name is required.");
+        setErr("sf-last", lastName ? "" : "Last name is required.");
+
+        // Duplicate Massar check within class (FR-09 style)
+        if (massar) {
+          const dup = SMS.mock.students.find(s =>
+            s.classId === cls.id &&
+            s.massar &&
+            s.massar.toLowerCase() === massar.toLowerCase() &&
+            (!isEdit || s.id !== student.id)
+          );
+          setErr("sf-massar", dup ? `Massar code already used by ${dup.fullName} in this class.` : "");
+        } else {
+          setErr("sf-massar", "");
+        }
+
+        if (!ok) return;
+
+        if (isEdit) {
+          student.firstName = firstName;
+          student.lastName = lastName;
+          student.fullName = `${firstName} ${lastName}`;
+          student.massar = massar;
+          student.gender = gender;
+          SMS.toast(`${student.fullName} updated`, "success");
+        } else {
+          const nextNum = String(
+            Math.max(0, ...SMS.mock.students.map(s => parseInt(s.id.replace(/\D/g, ""), 10) || 0)) + 1
+          ).padStart(3, "0");
+          const newStudent = {
+            id: `ST-${nextNum}`,
+            massar,
+            firstName,
+            lastName,
+            fullName: `${firstName} ${lastName}`,
+            classId: cls.id,
+            status: "active",
+            gender
+          };
+          SMS.mock.students.push(newStudent);
+          SMS.toast(`${newStudent.fullName} added`, "success");
+        }
+        close();
+        refreshAfterMutation();
+      };
+    }
+
+    /* ---------- Wire toolbar ---------- */
+    document.getElementById("add-btn").onclick = () => openStudentModal(null);
+    searchInput.addEventListener("input", () => {
+      state.search = searchInput.value;
+      renderTable();
+    });
+    statusSelect.addEventListener("change", () => {
+      state.status = statusSelect.value;
+      renderTable();
+    });
+    sortSelect.addEventListener("change", () => {
+      state.sort = sortSelect.value;
+      renderTable();
+    });
+
+    renderTable();
+  </script>
+
+  <style>
+    .toolbar { margin-bottom: var(--space-4); }
+    .toolbar-row {
+      display: flex; gap: var(--space-4); align-items: flex-end; flex-wrap: wrap;
+    }
+    .toolbar-field { display: flex; flex-direction: column; gap: var(--space-1); }
+    .toolbar-field.grow { flex: 1; min-width: 220px; }
+    .toolbar-actions { flex-shrink: 0; }
+    .toolbar-label {
+      font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .result-count { font-size: var(--text-sm); margin-bottom: var(--space-3); }
+    .student-link { color: var(--color-text); text-decoration: none; }
+    .student-link:hover { color: var(--color-primary); text-decoration: underline; }
+    .row-actions { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; }
+    .mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+  </style>
+</body>
+</html>

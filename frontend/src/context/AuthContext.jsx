@@ -1,12 +1,20 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { loginRequest, verifySessionRequest } from '../api/auth';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
+import { loginRequest, verifySessionRequest } from "../api/auth";
 
-const TOKEN_STORAGE_KEY = 'massarai_session_token';
+const TOKEN_STORAGE_KEY = "massarai_session_token";
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [teacher, setTeacher] = useState(null);
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_STORAGE_KEY));
+  const [token, setToken] = useState(() =>
+    sessionStorage.getItem(TOKEN_STORAGE_KEY),
+  );
   const [isCheckingSession, setIsCheckingSession] = useState(Boolean(token));
   const [sessionExpired, setSessionExpired] = useState(false);
 
@@ -15,13 +23,11 @@ export function AuthProvider({ children }) {
     setToken(null);
     setTeacher(null);
     setSessionExpired(expired);
+    setIsCheckingSession(false);
   }, []);
 
   useEffect(() => {
-    if (!token) {
-      setIsCheckingSession(false);
-      return;
-    }
+    if (!token) return;
 
     let cancelled = false;
     verifySessionRequest(token)
@@ -33,7 +39,7 @@ export function AuthProvider({ children }) {
       })
       .catch((err) => {
         if (!cancelled) {
-          clearSession(err.code === 'SESSION_EXPIRED');
+          clearSession(err.code === "SESSION_EXPIRED");
         }
       })
       .finally(() => {
@@ -77,8 +83,9 @@ export function AuthProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
 }

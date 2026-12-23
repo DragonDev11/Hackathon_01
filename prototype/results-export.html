@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Results &amp; Export — Student Management System</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!SMS.auth.require()) throw new Error("Not authenticated");
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedClassId = params.get("classId");
+    const cls = SMS.mock.classes.find(c => c.id === requestedClassId) || SMS.mock.classes[0];
+
+    SMS.renderShell({
+      activeHref: "results-export.html",
+      title: "Results & Export",
+      subtitle: `Review calculated results for ${cls.name} and generate an export file`,
+      breadcrumbs: [
+        { label: "My Classes", href: "classes.html" },
+        { label: cls.name, href: `class-details.html?id=${encodeURIComponent(cls.id)}` },
+        { label: "Results & Export" }
+      ],
+      contextHtml: `<span>Class <strong>${SMS.escape(cls.name)}</strong></span>`
+    });
+
+    /* ---------- State ---------- */
+    const state = {
+      classId: cls.id,
+      subjectId: SMS.mock.subjects[0].id,
+      semesterId: "SEM-1",
+      exportHistory: []
+    };
+
+    const root = document.getElementById("page-root");
+
+    root.innerHTML = `
+      <!-- Selection controls -->
+      <section class="card card-pad toolbar" aria-label="Selection">
+        <div class="toolbar-row">
+          <div class="toolbar-field">
+            <label class="toolbar-label" for="sel-class">Class</label>
+            <select class="select" id="sel-class">
+              ${SMS.mock.classes.map(c => `<option value="${c.id}" ${c.id === state.classId ? "selected" : ""}>${SMS.escape(c.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="toolbar-field">
+            <label class="toolbar-label" for="sel-subject">Subject</label>
+            <select class="select" id="sel-subject">
+              ${SMS.mock.subjects.map(s => `<option value="${s.id}" ${s.id === state.subjectId ? "selected" : ""}>${SMS.escape(s.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="toolbar-field">
+            <label class="toolbar-label" for="sel-semester">Semester</label>
+            <select class="select" id="sel-semester">
+              ${SMS.mock.semesters.map(s => `<option value="${s.id}" ${s.id === state.semesterId ? "selected" : ""}>${SMS.escape(s.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="toolbar-field toolbar-actions">
+            <button class="btn btn-primary" id="export-btn" disabled>Generate export</button>
+          </div>
+        </div>
+        <p class="toolbar-note">
+          <span class="badge badge-info">Demo</span>
+          The downloaded file is a CSV stand-in for the Massar-compatible <code>.xlsx</code>.
+          Exact column structure must be confirmed against an authorized template (SRS §13 #3).
+        </p>
+      </section>
+
+      <!-- Completeness banner -->
+      <section id="completeness-banner" class="mb-4" aria-live="polite"></section>
+
+      <!-- Results table -->
+      <section id="results-table" aria-label="Results"></section>
+
+      <!-- Export history -->
+      <section class="mt-5" aria-label="Export history">
+        <h2 class="section-title">Export history (this session)</h2>
+        <div id="history-box"></div>
+      </section>
+    `;
+
+    /* ---------- Core computation ---------- */
+    function activeStudents() {
+      return SMS.mock.students
+        .filter(s => s.classId === state.classId && s.status === "active")
+        .slice()
+        .sort((a, b) => new Intl.Collator("fr", { sensitivity: "base" }).compare(a.fullName, b.fullName));
+    }
+
+    function semesterExams() {
+      return SMS.mock.exams.filter(e => e.semesterId === state.semesterId);
+    }
+
+    function computeAllResults() {
+      const students = activeStudents();
+      const exams = semesterExams();
+      const examIds = exams.map(e => e.id);
+      const classMax = SMS.grading.computeClassMax(state.classId);
+
+      const rows = students.map((s) => {
+        const m = SMS.mock.marks[s.id];
+        const missingExams = examIds.filter(exId => !(m && m.exams && m.exams[exId]));
+        const examBreakdown = {};
+        const examTotals = [];
+        examIds.forEach((exId) => {
+          const mk = m && m.exams ? m.exams[exId] : null;
+          if (mk) {
+            const et = SMS.grading.examTotal(mk.official, mk.integrated);
+            examTotals.push(et);
+            examBreakdown[exId] = { ...mk, et };
+          }
+        });
+        const iatRaw = m && m.iatRaw ? m.iatRaw : { participation: 0, behavior: 0, absence: 0, notebook: 0 };
+        const iat = SMS.grading.iat(iatRaw, classMax);
+        const complete = missingExams.length === 0 && iatRaw != null;
+        const gpa = complete && examTotals.length ? SMS.grading.gpa(iat.total, examTotals) : null;
+        return {
+          student: s,
+          examBreakdown,
+          examTotals,
+          iat,
+          iatRaw,
+          gpa,
+          missingExams,
+          complete
+        };
+      });
+      return { rows, exams, examIds, classMax };
+    }
+
+    /* ---------- Rendering ---------- */
+    function renderCompleteness(data) {
+      const el = document.getElementById("completeness-banner");
+      const incomplete = data.rows.filter(r => !r.complete);
+      const completeCount = data.rows.length - incomplete.length;
+
+      if (!data.rows.length) {
+        el.innerHTML = `
+          <div class="card card-pad banner banner-neutral">
+            <strong>No active students.</strong>
+            <span class="text-muted">Import or add students before generating results.</span>
+          </div>`;
+        return;
+      }
+
+      if (incomplete.length === 0) {
+        el.innerHTML = `
+          <div class="card card-pad banner banner-success">
+            <div class="banner-icon">✓</div>
+            <div>
+              <strong>All ${data.rows.length} active students have complete marks for ${SMS.escape(semesterName(state.semesterId))}.</strong>
+              <div class="text-muted" style="font-size:var(--text-xs)">Ready for export.</div>
+            </div>
+          </div>`;
+      } else {
+        const names = incomplete.slice(0, 3).map(r => r.student.fullName).join(", ");
+        const more = incomplete.length > 3 ? ` and ${incomplete.length - 3} more` : "";
+        el.innerHTML = `
+          <div class="card card-pad banner banner-warning">
+            <div class="banner-icon">!</div>
+            <div>
+              <strong>${incomplete.length} student${incomplete.length === 1 ? "" : "s"} have incomplete marks for ${SMS.escape(semesterName(state.semesterId))}.</strong>
+              <div class="text-muted" style="font-size:var(--text-xs)">
+                ${SMS.escape(names)}${more}. Export will only include complete results.
+              </div>
+              <div class="mt-2">
+                <a class="btn btn-secondary btn-sm" href="marks-entry.html?classId=${encodeURIComponent(state.classId)}">Go to Marks Entry</a>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      // Update export button state
+      const exportBtn = document.getElementById("export-btn");
+      exportBtn.disabled = completeCount === 0;
+    }
+
+    function semesterName(id) {
+      const s = SMS.mock.semesters.find(x => x.id === id);
+      return s ? s.name : id;
+    }
+
+    function renderResults(data) {
+      const el = document.getElementById("results-table");
+      if (!data.rows.length) {
+        el.innerHTML = `
+          <div class="card empty-state">
+            <div class="icon">▤</div>
+            <h3>No active students in this class</h3>
+            <p class="text-muted">Add or import students first.</p>
+            <a class="btn btn-primary btn-sm" href="students.html?classId=${encodeURIComponent(state.classId)}">Manage students</a>
+          </div>`;
+        return;
+      }
+
+      const examHeaders = data.exams.map(e => `<th class="num" title="Exam total for ${SMS.escape(e.name)}">${SMS.escape(e.name)}<br><small class="text-faint">ET</small></th>`).join("");
+      const examCells = (r) => data.exams.map((e) => {
+        const b = r.examBreakdown[e.id];
+        return b
+          ? `<td class="num mono" title="OE ${b.official} · IE ${b.integrated}">${b.et.toFixed(2)}</td>`
+          : `<td class="num text-danger" title="Missing marks">—</td>`;
+      }).join("");
+
+      el.innerHTML = `
+        <div class="card">
+          <table class="table results-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th class="num">Massar</th>
+                ${examHeaders}
+                <th class="num" title="Integrated Activities Total">IAT</th>
+                <th class="num" title="Participation · Behavior · Absence · Notebook" style="font-size:10px">P · B · A · N</th>
+                <th class="num" title="Semester GPA">GPA</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${data.rows.map((r) => `
+                <tr class="${r.complete ? "" : "row-incomplete"}">
+                  <td>
+                    <a class="student-link" href="student-profile.html?id=${encodeURIComponent(r.student.id)}">
+                      <strong>${SMS.escape(r.student.fullName)}</strong>
+                    </a>
+                  </td>
+                  <td class="num mono">${SMS.escape(r.student.massar || "—")}</td>
+                  ${examCells(r)}
+                  <td class="num mono">${r.iat.total.toFixed(2)}</td>
+                  <td class="num mono" style="font-size:var(--text-xs)">
+                    ${r.iat.P.toFixed(1)} · ${r.iat.B.toFixed(1)} · ${r.iat.A.toFixed(1)} · ${r.iat.N.toFixed(1)}
+                  </td>
+                  <td class="num mono">
+                    ${r.gpa != null ? `<strong>${r.gpa.toFixed(2)}</strong>` : `<span class="text-danger">—</span>`}
+                  </td>
+                  <td>
+                    ${r.complete
+                      ? `<span class="badge badge-success">Complete</span>`
+                      : `<span class="badge badge-warning">Incomplete</span>`}
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+        <p class="hint mt-2">
+          <span class="badge badge-warning">Provisional</span>
+          All values are provisional until the semester is finalized. GPA uses the SRS §3.5.5
+          formula with the number of exams configured for this semester.
+        </p>
+      `;
+    }
+
+    function renderHistory() {
+      const box = document.getElementById("history-box");
+      if (!state.exportHistory.length) {
+        box.innerHTML = `<div class="card card-pad text-muted" style="font-size:var(--text-sm)">No exports generated in this session yet.</div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="card">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>File</th>
+                <th class="num">Rows</th>
+                <th class="num">Skipped</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${state.exportHistory.slice().reverse().map((h) => `
+                <tr>
+                  <td class="mono">${SMS.escape(h.time)}</td>
+                  <td class="mono">${SMS.escape(h.filename)}</td>
+                  <td class="num">${h.rows}</td>
+                  <td class="num">${h.skipped}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderAll() {
+      const data = computeAllResults();
+      renderCompleteness(data);
+      renderResults(data);
+      renderHistory();
+      state._data = data;
+    }
+
+    /* ---------- Export validation + preview + download ---------- */
+    function buildExportRows() {
+      const data = state._data;
+      const subject = SMS.mock.subjects.find(s => s.id === state.subjectId);
+      return data.rows
+        .filter(r => r.complete)
+        .map((r) => {
+          const base = {
+            "Massar": r.student.massar || "",
+            "First name": r.student.firstName || "",
+            "Last name": r.student.lastName || "",
+            "Class": cls.name,
+            "Subject": subject ? subject.name : "",
+            "Semester": semesterName(state.semesterId)
+          };
+          data.exams.forEach((e, i) => {
+            base[`Exam ${i + 1} ET`] = r.examBreakdown[e.id].et.toFixed(2);
+          });
+          base["IAT"] = r.iat.total.toFixed(2);
+          base["GPA"] = r.gpa.toFixed(2);
+          return base;
+        });
+    }
+
+    function validateExport(rows) {
+      const issues = [];
+      if (!rows.length) issues.push("No complete rows to export.");
+      rows.forEach((row, i) => {
+        const lineNo = i + 2; // header + 1-indexed
+        if (!row["Massar"]) issues.push(`Row ${lineNo}: missing Massar code`);
+        if (!row["First name"] || !row["Last name"]) issues.push(`Row ${lineNo}: missing name`);
+        ["GPA", "IAT"].forEach((k) => {
+          const n = Number(row[k]);
+          if (Number.isNaN(n) || n < 0 || n > 20) {
+            issues.push(`Row ${lineNo}: ${k} out of range (${row[k]})`);
+          }
+        });
+        Object.keys(row).forEach((k) => {
+          if (k.endsWith("ET")) {
+            const n = Number(row[k]);
+            if (Number.isNaN(n) || n < 0 || n > 20) {
+              issues.push(`Row ${lineNo}: ${k} out of range (${row[k]})`);
+            }
+          }
+        });
+      });
+      return { valid: issues.length === 0, issues };
+    }
+
+    function toCsv(rows) {
+      if (!rows.length) return "";
+      const headers = Object.keys(rows[0]);
+      const esc = (v) => {
+        const s = String(v == null ? "" : v);
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const lines = [headers.map(esc).join(",")];
+      rows.forEach((r) => lines.push(headers.map(h => esc(r[h])).join(",")));
+      return lines.join("\r\n");
+    }
+
+    function openPreviewModal() {
+      const data = state._data;
+      const completeRows = data.rows.filter(r => r.complete);
+      const skipped = data.rows.length - completeRows.length;
+      const rows = buildExportRows();
+      const validation = validateExport(rows);
+
+      const overlay = document.createElement("div");
+      overlay.className = "modal-overlay";
+      const headers = rows.length ? Object.keys(rows[0]) : [];
+      const previewRows = rows.slice(0, 5);
+      overlay.innerHTML = `
+        <div class="modal" role="dialog" aria-modal="true" style="max-width:780px">
+          <h3>Export preview</h3>
+          <p class="text-muted" style="font-size:var(--text-sm)">
+            ${rows.length} complete row${rows.length === 1 ? "" : "s"} will be exported
+            ${skipped > 0 ? ` · ${skipped} incomplete row${skipped === 1 ? "" : "s"} will be skipped` : ""}.
+          </p>
+
+          ${!validation.valid ? `
+            <div class="error-banner" style="margin-bottom:12px">
+              <strong>Validation issues:</strong>
+              <ul style="margin:6px 0 0; padding-inline-start:18px">
+                ${validation.issues.slice(0, 8).map(i => `<li>${SMS.escape(i)}</li>`).join("")}
+                ${validation.issues.length > 8 ? `<li>… and ${validation.issues.length - 8} more</li>` : ""}
+              </ul>
+            </div>
+          ` : ""}
+
+          ${rows.length ? `
+            <div class="preview-wrap">
+              <table class="table preview-table">
+                <thead><tr>${headers.map(h => `<th>${SMS.escape(h)}</th>`).join("")}</tr></thead>
+                <tbody>
+                  ${previewRows.map(r => `<tr>${headers.map(h => `<td class="mono">${SMS.escape(r[h])}</td>`).join("")}</tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+            ${rows.length > 5 ? `<p class="text-faint" style="font-size:var(--text-xs); margin-top:6px">Showing first 5 of ${rows.length} rows.</p>` : ""}
+          ` : `<p class="text-muted">No rows to preview.</p>`}
+
+          <div class="modal-actions" style="margin-top:16px">
+            <button class="btn btn-secondary" data-act="cancel">Cancel</button>
+            <button class="btn btn-primary" data-act="generate" ${!validation.valid ? "disabled" : ""}>
+              Generate &amp; download
+            </button>
+          </div>
+        </div>`;
+
+      document.body.appendChild(overlay);
+      const close = () => overlay.remove();
+      overlay.querySelector('[data-act="cancel"]').onclick = close;
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+      document.addEventListener("keydown", function esc(e) {
+        if (e.key === "Escape") { document.removeEventListener("keydown", esc); close(); }
+      });
+
+      const genBtn = overlay.querySelector('[data-act="generate"]');
+      if (genBtn) {
+        genBtn.onclick = () => {
+          const csv = toCsv(rows);
+          const filename = `massar_export_${cls.name}_${state.semesterId}_${Date.now()}.csv`;
+          downloadText(filename, csv, "text/csv");
+          state.exportHistory.push({
+            time: new Date().toLocaleTimeString(),
+            filename,
+            rows: rows.length,
+            skipped
+          });
+          SMS.toast(`Export generated · ${rows.length} row${rows.length === 1 ? "" : "s"} downloaded`, "success");
+          close();
+          renderHistory();
+        };
+      }
+    }
+
+    function downloadText(filename, text, mime) {
+      const blob = new Blob(["\ufeff" + text], { type: `${mime};charset=utf-8` });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    /* ---------- Wiring ---------- */
+    document.getElementById("sel-class").addEventListener("change", (e) => {
+      window.location.href = `results-export.html?classId=${encodeURIComponent(e.target.value)}`;
+    });
+    document.getElementById("sel-subject").addEventListener("change", (e) => {
+      state.subjectId = e.target.value;
+      SMS.toast("Subject switched (demo: marks catalog is shared in mock data)", "info", 2500);
+      renderAll();
+    });
+    document.getElementById("sel-semester").addEventListener("change", (e) => {
+      state.semesterId = e.target.value;
+      renderAll();
+    });
+    document.getElementById("export-btn").addEventListener("click", openPreviewModal);
+
+    /* ---------- Init ---------- */
+    renderAll();
+  </script>
+
+  <style>
+    .toolbar { margin-bottom: var(--space-4); }
+    .toolbar-row { display: flex; gap: var(--space-4); align-items: flex-end; flex-wrap: wrap; }
+    .toolbar-field { display: flex; flex-direction: column; gap: var(--space-1); }
+    .toolbar-actions { flex-shrink: 0; margin-inline-start: auto; }
+    .toolbar-label {
+      font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .toolbar-note {
+      margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--color-text-muted);
+      display: flex; align-items: center; gap: var(--space-2);
+    }
+    .section-title { font-size: var(--text-md); font-weight: 600; margin-bottom: var(--space-2); }
+
+    /* Banners */
+    .banner { display: flex; align-items: flex-start; gap: var(--space-3); }
+    .banner-icon {
+      width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px;
+    }
+    .banner-success { border-inline-start: 3px solid var(--color-success); background: var(--color-success-bg); }
+    .banner-success .banner-icon { background: var(--color-success); color: #fff; }
+    .banner-warning { border-inline-start: 3px solid var(--color-warning); background: var(--color-warning-bg); }
+    .banner-warning .banner-icon { background: var(--color-warning); color: #fff; }
+    .banner-neutral { border-inline-start: 3px solid var(--color-border-strong); }
+
+    .results-table th { white-space: nowrap; }
+    .results-table td { vertical-align: middle; }
+    .row-incomplete { background: var(--color-warning-bg); }
+    .student-link { color: var(--color-text); text-decoration: none; }
+    .student-link:hover { color: var(--color-primary); text-decoration: underline; }
+    .mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+    .hint {
+      font-size: var(--text-xs); color: var(--color-text-muted);
+      display: flex; align-items: center; gap: var(--space-2);
+    }
+
+    /* Preview modal table */
+    .preview-wrap { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+    .preview-table { font-size: var(--text-xs); }
+    .preview-table th, .preview-table td { padding: 6px 8px; white-space: nowrap; }
+    .preview-table td.mono { font-size: var(--text-xs); }
+
+    .error-banner {
+      padding: var(--space-3); background: var(--color-danger-bg); color: var(--color-danger);
+      border-radius: var(--radius-md); font-size: var(--text-sm);
+      border-inline-start: 3px solid var(--color-danger);
+    }
+  </style>
+</body>
+</html>

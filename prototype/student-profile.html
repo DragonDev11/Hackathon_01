@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Profile — Student Management System</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!SMS.auth.require()) throw new Error("Not authenticated");
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedId = params.get("id");
+    const student = SMS.mock.students.find(s => s.id === requestedId) || SMS.mock.students[0];
+    const cls = SMS.mock.classes.find(c => c.id === student.classId);
+
+    SMS.renderShell({
+      activeHref: "students.html",
+      title: student.fullName,
+      subtitle: cls ? `${cls.name} · ${cls.level}` : "Student profile",
+      breadcrumbs: [
+        { label: "My Classes", href: "classes.html" },
+        { label: cls ? cls.name : "Class", href: cls ? `class-details.html?id=${encodeURIComponent(cls.id)}` : "classes.html" },
+        { label: "Students", href: `students.html?classId=${encodeURIComponent(student.classId)}` },
+        { label: student.fullName }
+      ],
+      contextHtml: `<span>Class <strong>${SMS.escape(cls ? cls.name : "—")}</strong></span>`
+    });
+
+    /* ---------- Derived academic data ---------- */
+    const classMax = SMS.grading.computeClassMax(student.classId);
+    const semesters = SMS.mock.semesters.slice().sort((a, b) => a.order - b.order);
+    const m = SMS.mock.marks[student.id];
+
+    function computeSemester(studentId, semesterId) {
+      const exams = SMS.mock.exams.filter(e => e.semesterId === semesterId);
+      const examIds = exams.map(e => e.id);
+      const mm = SMS.mock.marks[studentId];
+      const examBreakdown = {};
+      const examTotals = [];
+      let missingCount = 0;
+      exams.forEach((e) => {
+        const mk = mm && mm.exams ? mm.exams[e.id] : null;
+        if (mk) {
+          const et = SMS.grading.examTotal(mk.official, mk.integrated);
+          examTotals.push(et);
+          examBreakdown[e.id] = { ...mk, et };
+        } else {
+          missingCount++;
+        }
+      });
+      const iatRaw = mm && mm.iatRaw ? mm.iatRaw : { participation: 0, behavior: 0, absence: 0, notebook: 0 };
+      const iat = SMS.grading.iat(iatRaw, classMax);
+      const complete = missingCount === 0 && examTotals.length === exams.length;
+      const gpa = complete && examTotals.length ? SMS.grading.gpa(iat.total, examTotals) : null;
+      return { semesterId, exams, examBreakdown, examTotals, iat, iatRaw, gpa, complete, missingCount };
+    }
+
+    const semesterResults = semesters.map(s => computeSemester(student.id, s.id));
+    const hasAnyMarks = !!(m && m.exams && Object.keys(m.exams).length);
+
+    const root = document.getElementById("page-root");
+
+    root.innerHTML = `
+      <!-- Identity card -->
+      <section class="card card-pad mb-4">
+        <div class="profile-head">
+          <div class="avatar">${SMS.escape((student.firstName || "?").charAt(0) + (student.lastName || "").charAt(0))}</div>
+          <div class="profile-info">
+            <h2 class="profile-name">${SMS.escape(student.fullName)}</h2>
+            <div class="profile-meta">
+              <span class="badge ${student.status === "active" ? "badge-success" : "badge-neutral"}">
+                ${student.status === "active" ? "Active" : "Archived"}
+              </span>
+              ${student.gender ? `<span class="meta-chip">${student.gender === "M" ? "Male" : "Female"}</span>` : ""}
+            </div>
+          </div>
+          <div class="profile-actions">
+            <button class="btn btn-secondary btn-sm" id="edit-btn">Edit information</button>
+            <a class="btn btn-secondary btn-sm" href="marks-entry.html?classId=${encodeURIComponent(student.classId)}">Open marks</a>
+            <a class="btn btn-secondary btn-sm" href="students.html?classId=${encodeURIComponent(student.classId)}">Back to students</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Info + snapshot grid -->
+      <section class="profile-grid mb-4">
+        <div class="card card-pad">
+          <h3 class="section-title">Student information</h3>
+          <dl class="kv">
+            <div><dt>Full name</dt><dd>${SMS.escape(student.fullName)}</dd></div>
+            <div><dt>Massar code</dt><dd class="mono">${SMS.escape(student.massar || "—")}</dd></div>
+            <div><dt>Class</dt><dd>${SMS.escape(cls ? cls.name : "—")}</dd></div>
+            <div><dt>Academic year</dt><dd>${SMS.escape(cls ? cls.year : SMS.mock.academicYear)}</dd></div>
+            <div><dt>Status</dt><dd>${student.status === "active" ? "Active" : "Archived"}</dd></div>
+          </dl>
+        </div>
+
+        <div class="card card-pad">
+          <h3 class="section-title">Academic snapshot</h3>
+          ${hasAnyMarks ? `
+            <dl class="kv">
+              <div><dt>Semesters with marks</dt><dd>${semesterResults.filter(s => s.examTotals.length).length} of ${semesters.length}</dd></div>
+              <div><dt>IAT (current)</dt><dd class="mono">${semesterResults[0]?.iat.total.toFixed(2) ?? "—"}</dd></div>
+              <div><dt>Latest complete GPA</dt><dd class="mono">${
+                (() => {
+                  const complete = semesterResults.filter(s => s.complete);
+                  if (!complete.length) return "—";
+                  return complete[complete.length - 1].gpa != null ? complete[complete.length - 1].gpa.toFixed(2) : "—";
+                })()
+              }</dd></div>
+            </dl>
+          ` : `
+            <p class="text-muted">No marks have been entered for this student yet.</p>
+          `}
+        </div>
+      </section>
+
+      <!-- Per-semester performance -->
+      <section class="mb-4">
+        <h3 class="section-title">Academic performance by semester</h3>
+        ${semesters.map((sem, idx) => {
+          const r = semesterResults[idx];
+          const pct = r.exams.length ? Math.round(((r.exams.length - r.missingCount) / r.exams.length) * 100) : 0;
+          return `
+            <div class="card card-pad mb-3">
+              <div class="sem-head">
+                <div>
+                  <strong>${SMS.escape(sem.name)}</strong>
+                  <span class="text-muted" style="font-size:var(--text-xs)"> · ${r.exams.length} exam${r.exams.length === 1 ? "" : "s"}</span>
+                </div>
+                <div>
+                  ${r.complete
+                    ? `<span class="badge badge-success">Complete · GPA ${r.gpa != null ? r.gpa.toFixed(2) : "—"}</span>`
+                    : `<span class="badge badge-warning">Incomplete · ${pct}%</span>`}
+                </div>
+              </div>
+
+              ${r.exams.length ? `
+                <table class="table mt-3">
+                  <thead>
+                    <tr>
+                      <th>Exam</th>
+                      <th class="num">Official</th>
+                      <th class="num">Integrated</th>
+                      <th class="num">ET</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${r.exams.map((ex) => {
+                      const b = r.examBreakdown[ex.id];
+                      return `
+                        <tr>
+                          <td>${SMS.escape(ex.name)}</td>
+                          <td class="num mono">${b ? b.official : "—"}</td>
+                          <td class="num mono">${b ? b.integrated : "—"}</td>
+                          <td class="num mono">${b ? b.et.toFixed(2) : `<span class="text-danger">—</span>`}</td>
+                        </tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              ` : `<p class="text-muted mt-3 mb-0">No exams configured for this semester.</p>`}
+
+              <div class="iat-strip mt-3">
+                <div class="iat-strip-label">Integrated Activities</div>
+                <div class="iat-pills">
+                  <span class="iat-pill">P <strong>${r.iat.P.toFixed(1)}</strong></span>
+                  <span class="iat-pill">B <strong>${r.iat.B.toFixed(1)}</strong></span>
+                  <span class="iat-pill">A <strong>${r.iat.A.toFixed(1)}</strong></span>
+                  <span class="iat-pill">N <strong>${r.iat.N.toFixed(1)}</strong></span>
+                  <span class="iat-pill iat-total">IAT <strong>${r.iat.total.toFixed(2)}</strong></span>
+                </div>
+              </div>
+            </div>`;
+        }).join("")}
+      </section>
+
+      <!-- Rules reminder -->
+      <p class="hint">
+        <span class="badge badge-warning">Provisional</span>
+        All values are provisional until the semester is finalized. Missing marks are shown as “—” and
+        are never treated as zero unless the grading policy explicitly says so.
+      </p>
+    `;
+
+    /* ---------- Edit modal (simple — mirrors students.html) ---------- */
+    document.getElementById("edit-btn").onclick = () => {
+      const overlay = document.createElement("div");
+      overlay.className = "modal-overlay";
+      overlay.innerHTML = `
+        <div class="modal" role="dialog" aria-modal="true">
+          <h3>Edit student information</h3>
+          <form id="edit-form" novalidate>
+            <div class="field">
+              <label for="ef-first">First name</label>
+              <input class="input" id="ef-first" value="${SMS.escape(student.firstName)}" required />
+              <div class="field-error" id="ef-first-error"></div>
+            </div>
+            <div class="field">
+              <label for="ef-last">Last name</label>
+              <input class="input" id="ef-last" value="${SMS.escape(student.lastName)}" required />
+              <div class="field-error" id="ef-last-error"></div>
+            </div>
+            <div class="field">
+              <label for="ef-massar">Massar code</label>
+              <input class="input" id="ef-massar" value="${SMS.escape(student.massar || "")}" />
+              <div class="field-error" id="ef-massar-error"></div>
+            </div>
+            <div class="field">
+              <label for="ef-gender">Gender</label>
+              <select class="select" id="ef-gender">
+                <option value="M" ${student.gender === "M" ? "selected" : ""}>Male</option>
+                <option value="F" ${student.gender === "F" ? "selected" : ""}>Female</option>
+              </select>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-secondary" id="ef-cancel">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save changes</button>
+            </div>
+          </form>
+        </div>`;
+      document.body.appendChild(overlay);
+      const close = () => overlay.remove();
+      overlay.querySelector("#ef-cancel").onclick = close;
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+      document.addEventListener("keydown", function esc(e) {
+        if (e.key === "Escape") { document.removeEventListener("keydown", esc); close(); }
+      });
+
+      const form = overlay.querySelector("#edit-form");
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const fn = form.querySelector("#ef-first").value.trim();
+        const ln = form.querySelector("#ef-last").value.trim();
+        const ms = form.querySelector("#ef-massar").value.trim();
+        const g = form.querySelector("#ef-gender").value;
+        let ok = true;
+        const setErr = (id, msg) => {
+          const el = form.querySelector(`#${id}-error`);
+          const inp = form.querySelector(`#${id}`);
+          if (msg) { el.textContent = msg; el.classList.add("visible"); inp.classList.add("error"); ok = false; }
+          else { el.classList.remove("visible"); inp.classList.remove("error"); }
+        };
+        setErr("ef-first", fn ? "" : "First name is required.");
+        setErr("ef-last", ln ? "" : "Last name is required.");
+        if (ms) {
+          const dup = SMS.mock.students.find(s =>
+            s.classId === student.classId && s.massar &&
+            s.massar.toLowerCase() === ms.toLowerCase() && s.id !== student.id
+          );
+          setErr("ef-massar", dup ? `Massar code already used by ${dup.fullName}.` : "");
+        }
+        if (!ok) return;
+        student.firstName = fn;
+        student.lastName = ln;
+        student.fullName = `${fn} ${ln}`;
+        student.massar = ms;
+        student.gender = g;
+        SMS.toast(`${student.fullName} updated`, "success");
+        close();
+        setTimeout(() => window.location.reload(), 400);
+      };
+    };
+  </script>
+
+  <style>
+    .profile-head { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+    .avatar {
+      width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0;
+      background: var(--color-primary); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 18px; letter-spacing: 0.5px;
+    }
+    .profile-info { flex: 1; min-width: 200px; }
+    .profile-name { font-size: var(--text-lg); margin: 0 0 4px; }
+    .profile-meta { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+    .meta-chip {
+      font-size: var(--text-xs); background: var(--color-bg); color: var(--color-text-muted);
+      border-radius: 999px; padding: 2px 10px;
+    }
+    .profile-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+    @media (max-width: 700px) {
+      .profile-actions { width: 100%; }
+    }
+
+    .profile-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: var(--space-4);
+    }
+    .section-title { font-size: var(--text-md); font-weight: 600; margin-bottom: var(--space-3); }
+    .kv { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+    .kv > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+    .kv dt { color: var(--color-text-muted); font-size: var(--text-sm); }
+    .kv dd { margin: 0; font-weight: 500; text-align: end; }
+    .mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+
+    .sem-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+    .iat-strip {
+      display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+      padding-top: var(--space-3); border-top: 1px solid var(--color-border);
+    }
+    .iat-strip-label {
+      font-size: var(--text-xs); font-weight: 600; color: var(--color-text-faint);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .iat-pills { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+    .iat-pill {
+      font-size: var(--text-xs); background: var(--color-bg); border: 1px solid var(--color-border);
+      border-radius: 999px; padding: 3px 10px;
+    }
+    .iat-pill strong { color: var(--color-text); }
+    .iat-total { background: var(--color-primary-light); border-color: var(--color-primary); }
+    .iat-total strong { color: var(--color-primary-dark); }
+
+    .hint {
+      font-size: var(--text-xs); color: var(--color-text-muted);
+      display: flex; align-items: center; gap: var(--space-2);
+    }
+  </style>
+</body>
+</html>
