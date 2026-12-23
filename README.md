@@ -1,12 +1,37 @@
-# MassarAI · Student Management System
+# StudApp — Student Management System
 
-A local-first workspace for Moroccan teachers to manage classes, import Massar rosters, enter exam and integrated activity scores, calculate semester results, and review class statistics. Stack: React + Vite, FastAPI, SQLAlchemy, Alembic, and PostgreSQL.
+A locally hosted web application for Moroccan teachers to import Massar student lists, manage students and assessments, calculate marks and GPAs automatically, view statistics, and export Massar-compatible `NotesCC` Excel workbooks.
 
-See [IMPLEMENTATION_NOTES.md](IMPLEMENTATION_NOTES.md) for source conflict decisions and complete local setup instructions.
+## Stack
 
-Quick start:
+- **Frontend**: React 19 + Vite (`Frontend/`) — English, French, and Arabic (RTL)
+- **Backend**: Java 21 + Spring Boot 4.1.1 (`Backend/`) — includes the **Java Grading Engine** (`GradingService`)
+- **Database**: PostgreSQL (`Backend/src/main/resources/db/schema.sql`)
+- **Excel Import/Export**: Python (`Systems/ExcelSystem/Parser/parser.py` & `Systems/ExcelSystem/Exporter/exporter.py`)
 
-- Create PostgreSQL database `massarai` and configure `backend/.env` from `backend/.env.example`.
-- In `backend/`: `python -m venv .venv`, activate it, `pip install -e ".[test]"`, `alembic upgrade head`, then `uvicorn app.main:app --reload`.
-- In `frontend/`: `npm install && npm run dev` (copy `.env.example` to `.env` if you need a different API URL).
-- Create the first teacher account in the app. Registration closes after workspace initialization.
+See [PROJECT_AUDIT_AND_FIXES.md](PROJECT_AUDIT_AND_FIXES.md) for the complete audit of conflicts, bugs fixed, missing files created, and remaining manual actions.
+
+## Running Locally
+
+### 1. Database (PostgreSQL)
+Create database `studapp` (or set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`). Spring Boot auto-updates the schema on startup (`ddl-auto=update`). A reference DDL script is at `Backend/src/main/resources/db/schema.sql`.
+
+### 2. Backend (Spring Boot)
+```bash
+cd Backend
+./mvnw spring-boot:run
+```
+(Requires online Maven resolution on first run to fetch `org.postgresql:postgresql:42.7.13` and `maven-surefire-plugin:3.5.6`.)
+
+### 3. Frontend (React + Vite)
+```bash
+cd Frontend
+npm install
+npm run dev
+```
+
+### 4. ExcelSystem (Python)
+```bash
+pip install -r Systems/ExcelSystem/requirements.txt
+pytest Systems/ExcelSystem/tests/
+```
