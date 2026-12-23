@@ -8,6 +8,16 @@ import {
 import { loginRequest, verifySessionRequest } from "../api/auth";
 
 const TOKEN_STORAGE_KEY = "massarai_session_token";
+const ENABLE_DEMO_AUTH = true; // Set to false once FastAPI backend is running
+const DEMO_TOKEN = "massarai_demo_token";
+const DEMO_TEACHER = {
+  id: "demo-1",
+  username: "prof.hmichi",
+  email: "hmichi@school.ma",
+  full_name: "Prof. Nadia Hmichi",
+  role: "teacher",
+};
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
@@ -28,6 +38,14 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!token) return;
+
+    // Keep demo session alive across page reloads without calling the backend
+    if (ENABLE_DEMO_AUTH && token === DEMO_TOKEN) {
+      setTeacher(DEMO_TEACHER);
+      setSessionExpired(false);
+      setIsCheckingSession(false);
+      return;
+    }
 
     let cancelled = false;
     verifySessionRequest(token)
@@ -52,6 +70,28 @@ export function AuthProvider({ children }) {
   }, [token, clearSession]);
 
   const login = useCallback(async ({ identifier, password }) => {
+    if (ENABLE_DEMO_AUTH) {
+      const id = identifier.trim().toLowerCase();
+      const validDemo =
+        (id === "prof.hmichi" || id === "hmichi@school.ma") &&
+        password === "Massar@2026";
+
+      if (validDemo) {
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, DEMO_TOKEN);
+        setToken(DEMO_TOKEN);
+        setTeacher(DEMO_TEACHER);
+        setSessionExpired(false);
+        setIsCheckingSession(false);
+        return DEMO_TEACHER;
+      }
+
+      const err = new Error(
+        "Invalid credentials. Use prof.hmichi / Massar@2026 for demo mode.",
+      );
+      err.code = "INVALID_CREDENTIALS";
+      throw err;
+    }
+
     const data = await loginRequest({ identifier, password });
     // Store only the signed session token—never store passwords
     sessionStorage.setItem(TOKEN_STORAGE_KEY, data.access_token);
@@ -69,6 +109,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         teacher,
+        user: teacher, // alias so components reading user or teacher both work
         token,
         isAuthenticated: Boolean(token && teacher),
         isCheckingSession,
