@@ -137,7 +137,7 @@ export default function RegisterPage() {
       {/* LEFT PANEL: Visual Showcase */}
       <section
         aria-label="MassarAI Workspace Overview"
-        className="relative overflow-hidden bg-dark-surface-container-lowest text-dark-on-surface flex flex-col justify-between p-page-margin sm:p-gutter-xl lg:p-section"
+        className="hidden relative overflow-hidden bg-dark-surface-container-lowest text-dark-on-surface sm:flex flex-col justify-between p-page-margin sm:p-gutter-xl lg:p-section"
       >
         <div
           aria-hidden="true"
