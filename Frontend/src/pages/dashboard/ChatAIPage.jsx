@@ -21,9 +21,7 @@ import {
   Download,
   GraduationCap,
 } from "lucide-react";
-
-const ENABLE_LIVE_AI = false;
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+import { useClassData } from "../../context/ClassDataContext";
 
 const LANGUAGES = [
   { code: "FR", label: "Français", short: "FR", rtl: false },
@@ -31,126 +29,6 @@ const LANGUAGES = [
   { code: "DARIJA", label: "Darija", short: "DAR", rtl: false },
   { code: "EN", label: "English", short: "EN", rtl: false },
 ];
-
-const CLASS_CONTEXT_DATA = {
-  "2BAC PC1": {
-    semester: "Semester 1",
-    avgGpa: 13.84,
-    passRate: 84,
-    students: [
-      {
-        code: "M134092811",
-        name: "Youssef El Amrani",
-        gpa: 16.4,
-        exam: 16.5,
-        ia: 16.3,
-        absences: 0,
-      },
-      {
-        code: "M134092814",
-        name: "Hiba Chraibi",
-        gpa: 15.75,
-        exam: 15.5,
-        ia: 16.0,
-        absences: 1,
-      },
-      {
-        code: "M134092819",
-        name: "Othmane Berrada",
-        gpa: 12.6,
-        exam: 12.0,
-        ia: 13.2,
-        absences: 2,
-      },
-      {
-        code: "M134092823",
-        name: "Salma Benali",
-        gpa: 8.25,
-        exam: 7.5,
-        ia: 9.0,
-        absences: 5,
-      },
-      {
-        code: "M134092827",
-        name: "Amine Tazi",
-        gpa: 9.1,
-        exam: 8.5,
-        ia: 9.7,
-        absences: 4,
-      },
-    ],
-  },
-  "1BAC SE2": {
-    semester: "Semester 1",
-    avgGpa: 12.92,
-    passRate: 79,
-    students: [
-      {
-        code: "M145102101",
-        name: "Aya Mansouri",
-        gpa: 17.1,
-        exam: 17.0,
-        ia: 17.2,
-        absences: 0,
-      },
-      {
-        code: "M145102108",
-        name: "Mehdi Fassi",
-        gpa: 13.4,
-        exam: 13.0,
-        ia: 13.8,
-        absences: 1,
-      },
-      {
-        code: "M145102115",
-        name: "Kenza Idrissi",
-        gpa: 9.45,
-        exam: 9.0,
-        ia: 9.9,
-        absences: 3,
-      },
-      {
-        code: "M145102122",
-        name: "Saad Lahlou",
-        gpa: 7.8,
-        exam: 7.0,
-        ia: 8.6,
-        absences: 6,
-      },
-    ],
-  },
-  "TC S1": {
-    semester: "Semester 1",
-    avgGpa: 13.15,
-    passRate: 83,
-    students: [
-      {
-        code: "M156204301",
-        name: "Ines Bennani",
-        gpa: 16.85,
-        exam: 16.5,
-        ia: 17.2,
-        absences: 0,
-      },
-      {
-        code: "M156204309",
-        name: "Adam Kettani",
-        gpa: 11.9,
-        exam: 11.5,
-        ia: 12.3,
-        absences: 2,
-      },
-      {
-        code: "M156204317",
-        name: "Rania Alaoui",
-        gpa: 8.9,
-        exam: 8.0,
-        ia: 9.8,
-        absences: 4,
-      },
-    ],
-  },
-};
 
 const QUICK_PROMPTS = [
   {
@@ -197,6 +75,20 @@ const QUICK_PROMPTS = [
   },
 ];
 
+function getInitialLanguage() {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem("massarai_teacher_prefs") || "{}",
+    );
+    if (LANGUAGES.some((l) => l.code === saved.aiLanguage)) {
+      return saved.aiLanguage;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return "FR";
+}
+
 function createEmptySession(classId) {
   return {
     id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -207,9 +99,10 @@ function createEmptySession(classId) {
   };
 }
 
-function buildDemoReply({ prompt, classId, classInfo, student, language }) {
-  const atRisk = classInfo.students.filter((s) => s.gpa < 10);
-  const top = [...classInfo.students].sort((a, b) => b.gpa - a.gpa)[0];
+function buildDemoReply({ prompt, classId, classData, student, language }) {
+  const { students, stats, semester } = classData;
+  const atRisk = students.filter((s) => s.gpa < 10);
+  const top = stats.topStudent;
   const lower = prompt.toLowerCase();
 
   if (language === "AR") {
@@ -220,20 +113,20 @@ function buildDemoReply({ prompt, classId, classInfo, student, language }) {
           : student.gpa >= 10
             ? "مستوى مستقر وقابل للتحسن مع مزيد من التركيز في الفروض الكتابية."
             : "يحتاج إلى مواكبة فردية ودعم مركز لتجاوز التعثرات قبل نهاية الدورة.";
-      return `بناءً على معطيات قسم **${classId}** للتلميذ(ة) **${student.name}** (${student.code}):\n\n• **المعدل العام:** ${student.gpa.toFixed(2)}/20 (الفروض: ${student.exam.toFixed(2)}/20 | الأنشطة المندمجة: ${student.ia.toFixed(2)}/20)\n• **الغيابات المسجلة:** ${student.absences} حصص\n\n**ملاحظة مقترحة لمنظومة مسار:**\n«${status}»\n\n**خطوات عملية للأسبوعين القادمين:**\n• تخصيص سلسلة تمارين تطبيقية مركزة حول محاور الفرض الأخير.\n• تتبع إنجاز دفتر الدروس والمشاركة الصفية لرفع نقطة الأنشطة المندمجة.\n• التواصل مع ولي الأمر في حال استمرار الغياب.`;
+      return `بناءً على معطيات قسم **${classId}** للتلميذ(ة) **${student.name}** (${student.code}):\n\n• **المعدل العام:** ${student.gpa.toFixed(2)}/20 (الفروض: ${student.examTotal.toFixed(2)}/20 | الأنشطة المندمجة: ${student.iaTotal.toFixed(2)}/20)\n• **الغيابات المسجلة:** ${student.absences} حصص\n\n**ملاحظة مقترحة لمنظومة مسار:**\n«${status}»\n\n**خطوات عملية للأسبوعين القادمين:**\n• تخصيص سلسلة تمارين تطبيقية مركزة حول محاور الفرض الأخير.\n• تتبع إنجاز دفتر الدروس والمشاركة الصفية لرفع نقطة الأنشطة المندمجة.\n• التواصل مع ولي الأمر في حال استمرار الغياب.`;
     }
-    return `تحليل سريع لقسم **${classId}** (المعدل العام: ${classInfo.avgGpa.toFixed(2)}/20 | نسبة النجاح: ${classInfo.passRate}%):\n\n• **التلاميذ المتفوقون:** يتصدر القسم **${top.name}** بمعدل ${top.gpa.toFixed(2)}/20.\n• **التلاميذ في وضعية تعثر (< 10/20):** ${atRisk.length} تلاميذ (${atRisk.map((s) => `${s.name} ${s.gpa.toFixed(2)}/20`).join("، ")}).\n\n**توصيات بيداغوجية:**\n• برمجة حصة دعم جماعي لتمارين الفروض الكتابية قبل التصحيح النهائي.\n• إشراك التلاميذ المتعثرين في أنشطة صفية موجهة لرفع نقطة المشاركة.\n• إرسال إشعارات تربوية لأولياء الأمور لتقليص الغيابات.`;
+    return `تحليل سريع لقسم **${classId}** (المعدل العام: ${stats.avgGpa.toFixed(2)}/20 | نسبة النجاح: ${stats.passRate}%):\n\n• **التلاميذ المتفوقون:** يتصدر القسم **${top?.name || "—"}** بمعدل ${top ? top.gpa.toFixed(2) : "0.00"}/20.\n• **التلاميذ في وضعية تعثر (< 10/20):** ${atRisk.length} تلاميذ${atRisk.length ? ` (${atRisk.map((s) => `${s.name} ${s.gpa.toFixed(2)}/20`).join("، ")})` : ""}.\n\n**توصيات بيداغوجية:**\n• برمجة حصة دعم جماعي لتمارين الفروض الكتابية قبل التصحيح النهائي.\n• إشراك التلاميذ المتعثرين في أنشطة صفية موجهة لرفع نقطة المشاركة.\n• إرسال إشعارات تربوية لأولياء الأمور لتقليص الغيابات.`;
   }
 
   if (language === "DARIJA") {
     if (student) {
-      return `ها التحليل ديال **${student.name}** (${student.code}) فـ **${classId}**:\n\n• **المعدل الحالي:** ${student.gpa.toFixed(2)}/20 (الفروض: ${student.exam.toFixed(2)}/20 | الأنشطة: ${student.ia.toFixed(2)}/20)\n• **الغيابات:** ${student.absences}\n\n**ملاحظة واجدة لمسار / أولياء الأمور:**\n${
+      return `ها التحليل ديال **${student.name}** (${student.code}) فـ **${classId}**:\n\n• **المعدل الحالي:** ${student.gpa.toFixed(2)}/20 (الفروض: ${student.examTotal.toFixed(2)}/20 | الأنشطة: ${student.iaTotal.toFixed(2)}/20)\n• **الغيابات:** ${student.absences}\n\n**ملاحظة واجدة لمسار / أولياء الأمور:**\n${
         student.gpa < 10
-          ? `التلميذ(ة) عندو إمكانيات مزيانة ولكن خاصو متابعة قريبة فـ التمارين و ينقص من الغياب باش يطلع فوق 10/20 قبل آخر الدورة.`
-          : `مستوى مزيان ومجهود واضح فـ القسم، خاص غير الاستمرارية فـ المراجعة باش يحافظ على هاد الوتيرة.`
+          ? "التلميذ(ة) عندو إمكانيات مزيانة ولكن خاصو متابعة قريبة فـ التمارين و ينقص من الغياب باش يطلع فوق 10/20 قبل آخر الدورة."
+          : "مستوى مزيان ومجهود واضح فـ القسم، خاص غير الاستمرارية فـ المراجعة باش يحافظ على هاد الوتيرة."
       }\n\n**شنو تقدر دير هاد السيمانة:**\n• عطيه 2 تمارين قصار فـ بداية الحصة باش يرجع الثقة.\n• راقب الدفتر والمشاركة باش يستافد من نقطة الأنشطة المندمجة.`;
     }
-    return `ملخص سريع لقسم **${classId}** (المعدل: ${classInfo.avgGpa.toFixed(2)}/20 | النجاح: ${classInfo.passRate}%):\n\n• **أحسن نقطة:** ${top.name} (${top.gpa.toFixed(2)}/20)\n• **اللي خاصهم دعم (< 10/20):** ${atRisk.map((s) => `${s.name} (${s.gpa.toFixed(2)}/20)`).join("، ")}\n\n**خطة عملية:**\n• خصص 20 دقيقة فـ الحصة الجاية لتصحيح الأخطاء اللي تكررات فـ الفرض الكتابي.\n• دير مجموعات ثنائية (تلميذ متفوق مع تلميذ متعثر) فـ التمارين التطبيقية.\n• تواصل مع والدي التلاميذ اللي عندهم كثر من 3 غيابات.`;
+    return `ملخص سريع لقسم **${classId}** (المعدل: ${stats.avgGpa.toFixed(2)}/20 | النجاح: ${stats.passRate}%):\n\n• **أحسن نقطة:** ${top?.name || "—"} (${top ? top.gpa.toFixed(2) : "0.00"}/20)\n• **اللي خاصهم دعم (< 10/20):** ${atRisk.length ? atRisk.map((s) => `${s.name} (${s.gpa.toFixed(2)}/20)`).join("، ") : "لا يوجد حالياً"}\n\n**خطة عملية:**\n• خصص 20 دقيقة فـ الحصة الجاية لتصحيح الأخطاء اللي تكررات فـ الفرض الكتابي.\n• دير مجموعات ثنائية (تلميذ متفوق مع تلميذ متعثر) فـ التمارين التطبيقية.\n• تواصل مع والدي التلاميذ اللي عندهم كثر من 3 غيابات.`;
   }
 
   if (language === "FR") {
@@ -244,12 +137,11 @@ function buildDemoReply({ prompt, classId, classInfo, student, language }) {
           : student.gpa >= 10
             ? "Résultats satisfaisants dans l'ensemble. Un effort supplémentaire sur les devoirs écrits permettra de progresser davantage."
             : "Résultats insuffisants ce semestre. Une reprise méthodique des notions de base et une assiduité régulière sont indispensables.";
-      return `Synthèse pour **${student.name}** (${student.code}) — **${classId}** :\n\n• **Moyenne actuelle :** ${student.gpa.toFixed(2)}/20 (Examens : ${student.exam.toFixed(2)}/20 | Activités intégrées : ${student.ia.toFixed(2)}/20)\n• **Absences :** ${student.absences}\n\n**Appréciation Massar prête à copier :**\n« ${remark} »\n\n**Actions recommandées (2 semaines) :**\n• Donner une fiche de révision ciblée sur les erreurs récurrentes du dernier contrôle.\n• Valoriser la participation orale et la tenue du cahier pour sécuriser la note d'IA.\n• Planifier un bref échange avec les parents si les absences persistent.`;
+      return `Synthèse pour **${student.name}** (${student.code}) — **${classId}** :\n\n• **Moyenne actuelle :** ${student.gpa.toFixed(2)}/20 (Examens : ${student.examTotal.toFixed(2)}/20 | Activités intégrées : ${student.iaTotal.toFixed(2)}/20)\n• **Absences :** ${student.absences}\n\n**Appréciation Massar prête à copier :**\n« ${remark} »\n\n**Actions recommandées (2 semaines) :**\n• Donner une fiche de révision ciblée sur les erreurs récurrentes du dernier contrôle.\n• Valoriser la participation orale et la tenue du cahier pour sécuriser la note d'IA.\n• Planifier un bref échange avec les parents si les absences persistent.`;
     }
-    return `Analyse pédagogique de **${classId}** (Moyenne : ${classInfo.avgGpa.toFixed(2)}/20 | Réussite : ${classInfo.passRate}%) :\n\n• **Tête de classe :** ${top.name} (${top.gpa.toFixed(2)}/20).\n• **Élèves en difficulté (< 10/20) :** ${atRisk.length} élèves — ${atRisk.map((s) => `${s.name} (${s.gpa.toFixed(2)}/20)`).join(", ")}.\n\n**Recommandations immédiates :**\n• Consacrer la prochaine séance à une remédiation ciblée sur les exercices écrits où l'écart Examens / Activités intégrées est le plus marqué.\n• Former des binômes de tutorat entre élèves > 15/20 et élèves < 10/20.\n• Envoyer un rappel bienveillant aux familles des élèves cumulant 4+ absences.`;
+    return `Analyse pédagogique de **${classId}** (Moyenne : ${stats.avgGpa.toFixed(2)}/20 | Réussite : ${stats.passRate}%) :\n\n• **Tête de classe :** ${top?.name || "—"} (${top ? top.gpa.toFixed(2) : "0.00"}/20).\n• **Élèves en difficulté (< 10/20) :** ${atRisk.length} élèves${atRisk.length ? ` — ${atRisk.map((s) => `${s.name} (${s.gpa.toFixed(2)}/20)`).join(", ")}` : ""}.\n\n**Recommandations immédiates :**\n• Consacrer la prochaine séance à une remédiation ciblée sur les exercices écrits où l'écart Examens / Activités intégrées est le plus marqué.\n• Former des binômes de tutorat entre élèves > 15/20 et élèves < 10/20.\n• Envoyer un rappel bienveillant aux familles des élèves cumulant 4+ absences.`;
   }
 
-  // English default
   if (student) {
     const tone =
       student.gpa >= 14
@@ -257,14 +149,14 @@ function buildDemoReply({ prompt, classId, classInfo, student, language }) {
         : student.gpa >= 10
           ? "Solid baseline with clear room to push into the 14+/20 tier through structured exam practice."
           : "Currently below the 10/20 passing threshold and needs targeted 2-week remediation.";
-    return `Context summary for **${student.name}** (${student.code}) in **${classId}**:\n\n• **Normalized GPA:** ${student.gpa.toFixed(2)}/20 (Exams: ${student.exam.toFixed(2)}/20 | Integrated Activities: ${student.ia.toFixed(2)}/20)\n• **Absences:** ${student.absences}\n\n**Suggested Massar Remark:**\n"${tone}"\n\n**Recommended Next Steps:**\n• Assign a focused 15-minute review sheet covering the lowest-scoring exam questions.\n• Track notebook completion and in-class participation to boost the /20 Integrated Activities score.\n• Share a constructive progress update with parents regarding attendance (${student.absences} recorded absences).`;
+    return `Context summary for **${student.name}** (${student.code}) in **${classId}**:\n\n• **Normalized GPA:** ${student.gpa.toFixed(2)}/20 (Exams: ${student.examTotal.toFixed(2)}/20 | Integrated Activities: ${student.iaTotal.toFixed(2)}/20)\n• **Absences:** ${student.absences}\n\n**Suggested Massar Remark:**\n"${tone}"\n\n**Recommended Next Steps:**\n• Assign a focused 15-minute review sheet covering the lowest-scoring exam questions.\n• Track notebook completion and in-class participation to boost the /20 Integrated Activities score.\n• Share a constructive progress update with parents regarding attendance (${student.absences} recorded absences).`;
   }
 
   if (lower.includes("parent")) {
-    return `Draft Parent Update for **${classId}** (${classInfo.semester}):\n\nDear Parents,\n\nWe are mid-way through ${classInfo.semester} in ${classId}, with a class average of ${classInfo.avgGpa.toFixed(2)}/20 and a ${classInfo.passRate}% passing rate. Students are showing strong engagement in Integrated Activities; our focus for the next two weeks is strengthening written exam methodology and maintaining consistent attendance.\n\nThank you for your continued support.`;
+    return `Draft Parent Update for **${classId}** (${semester}):\n\nDear Parents,\n\nWe are mid-way through ${semester} in ${classId}, with a class average of ${stats.avgGpa.toFixed(2)}/20 and a ${stats.passRate}% passing rate. Students are showing strong engagement in Integrated Activities; our focus for the next two weeks is strengthening written exam methodology and maintaining consistent attendance.\n\nThank you for your continued support.`;
   }
 
-  return `Pedagogical overview for **${classId}** (Class Avg: ${classInfo.avgGpa.toFixed(2)}/20 | Pass Rate: ${classInfo.passRate}%):\n\n• **Top Performer:** ${top.name} at ${top.gpa.toFixed(2)}/20.\n• **At-Risk Group (< 10/20):** ${atRisk.length} students — ${atRisk.map((s) => `${s.name} (${s.gpa.toFixed(2)}/20)`).join(", ")}.\n\n**Action Plan:**\n• Run a 25-minute guided correction of the last written exam focusing on methodology.\n• Pair at-risk students with peer mentors during in-class exercises to lift both exam readiness and participation scores.\n• Follow up early with parents of students who have 4+ absences before final Massar export.`;
+  return `Pedagogical overview for **${classId}** (Class Avg: ${stats.avgGpa.toFixed(2)}/20 | Pass Rate: ${stats.passRate}%):\n\n• **Top Performer:** ${top?.name || "—"} at ${top ? top.gpa.toFixed(2) : "0.00"}/20.\n• **At-Risk Group (< 10/20):** ${atRisk.length} students${atRisk.length ? ` — ${atRisk.map((s) => `${s.name} (${s.gpa.toFixed(2)}/20)`).join(", ")}` : ""}.\n\n**Action Plan:**\n• Run a 25-minute guided correction of the last written exam focusing on methodology.\n• Pair at-risk students with peer mentors during in-class exercises to lift both exam readiness and participation scores.\n• Follow up early with parents of students who have 4+ absences before final Massar export.`;
 }
 
 function renderFormattedText(content) {
@@ -286,13 +178,11 @@ function renderFormattedText(content) {
         <div key={idx} className="flex gap-2 pl-1">
           <span className="text-light-primary font-bold">•</span>
           <span className="flex-1">
-            {rendered
-              .slice(0)
-              .map((node, nIdx) =>
-                nIdx === 0 && typeof node.props?.children === "string"
-                  ? node.props.children.replace(/^•\s*/, "")
-                  : node,
-              )}
+            {rendered.map((node, nIdx) =>
+              nIdx === 0 && typeof node.props?.children === "string"
+                ? node.props.children.replace(/^•\s*/, "")
+                : node,
+            )}
           </span>
         </div>
       );
@@ -311,10 +201,16 @@ export default function ChatAIPage() {
   const selectedClass = outlet.selectedClass || "2BAC PC1";
   const setHeaderActions = outlet.setHeaderActions;
 
+  const { getClassData } = useClassData();
+  const classData = useMemo(
+    () => getClassData(selectedClass),
+    [getClassData, selectedClass],
+  );
+
   const [searchParams, setSearchParams] = useSearchParams();
   const initialStudentCode = searchParams.get("student") || "";
 
-  const [language, setLanguage] = useState("FR");
+  const [language, setLanguage] = useState(getInitialLanguage);
   const [focusedStudentCode, setFocusedStudentCode] =
     useState(initialStudentCode);
   const [contextPanelOpen, setContextPanelOpen] = useState(false);
@@ -331,11 +227,11 @@ export default function ChatAIPage() {
           role: "assistant",
           language: "FR",
           timestamp: "09:15",
-          contextLabel: `${selectedClass} • Entire Class`,
+          contextLabel: `${selectedClass} • Live Gradebook`,
           content:
-            "Bonjour Professeur ! Je suis votre assistant pédagogique **MassarAI**, connecté aux notes de **" +
+            "Bonjour Professeur ! Je suis votre assistant pédagogique **MassarAI**, connecté en direct aux notes de **" +
             selectedClass +
-            "**.\n\nJe peux rédiger vos appréciations Massar, repérer les élèves en difficulté (< 10/20), ou préparer un plan de remédiation en **Français, العربية, Darija ou English**.",
+            "**.\n\nChaque modification dans le Gradebook ou import CSV met à jour ce contexte automatiquement. Demandez-moi des appréciations Massar, un plan de remédiation ou un message aux parents en **Français, العربية, Darija ou English**.",
         },
       ],
     },
@@ -348,15 +244,9 @@ export default function ChatAIPage() {
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
 
-  const classInfo =
-    CLASS_CONTEXT_DATA[selectedClass] || CLASS_CONTEXT_DATA["2BAC PC1"];
-  const atRiskStudents = useMemo(
-    () => classInfo.students.filter((s) => s.gpa < 10),
-    [classInfo],
-  );
   const focusedStudent = useMemo(
-    () => classInfo.students.find((s) => s.code === focusedStudentCode) || null,
-    [classInfo, focusedStudentCode],
+    () => classData.students.find((s) => s.code === focusedStudentCode) || null,
+    [classData.students, focusedStudentCode],
   );
 
   const activeSession =
@@ -364,24 +254,21 @@ export default function ChatAIPage() {
   const currentLangObj =
     LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
 
-  // Reset focused student if switching classes and student isn't in new class
   useEffect(() => {
     if (
       focusedStudentCode &&
-      !classInfo.students.some((s) => s.code === focusedStudentCode)
+      !classData.students.some((s) => s.code === focusedStudentCode)
     ) {
       setFocusedStudentCode("");
     }
-  }, [selectedClass, classInfo, focusedStudentCode]);
+  }, [selectedClass, classData.students, focusedStudentCode]);
 
-  // Clear student query param after reading once
   useEffect(() => {
     if (searchParams.get("student")) {
       setSearchParams({}, { replace: true });
     }
   }, [searchParams, setSearchParams]);
 
-  // Auto-scroll to newest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [activeSession?.messages?.length, isGenerating]);
@@ -394,7 +281,6 @@ export default function ChatAIPage() {
     setTimeout(() => textareaRef.current?.focus(), 50);
   }, [selectedClass]);
 
-  // Wire top-bar actions into AppLayout
   useEffect(() => {
     if (!setHeaderActions) return;
     setHeaderActions(
@@ -490,78 +376,38 @@ export default function ChatAIPage() {
     setInput("");
     setIsGenerating(true);
 
-    try {
-      let replyText = "";
-      if (ENABLE_LIVE_AI) {
-        const token = sessionStorage.getItem("massarai_session_token");
-        const res = await fetch(`${API_BASE_URL}/ai/chat`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            message: text,
-            class_id: selectedClass,
-            student_code: focusedStudent?.code || null,
-            language,
-          }),
-        });
-        if (!res.ok) throw new Error("AI service unavailable");
-        const data = await res.json();
-        replyText = data.reply || data.response || "No response received.";
-      } else {
-        await new Promise((r) => setTimeout(r, 650));
-        replyText = buildDemoReply({
-          prompt: text,
-          classId: selectedClass,
-          classInfo,
-          student: focusedStudent,
-          language,
-        });
-      }
+    await new Promise((r) => setTimeout(r, 600));
 
-      const aiMsg = {
-        id: `a-${Date.now()}`,
-        role: "assistant",
-        language,
-        timestamp: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        contextLabel: focusedStudent
-          ? `${selectedClass} • ${focusedStudent.name} (${focusedStudent.gpa.toFixed(2)}/20)`
-          : `${selectedClass} • Avg ${classInfo.avgGpa.toFixed(2)}/20`,
-        content: replyText,
-      };
+    const replyText = buildDemoReply({
+      prompt: text,
+      classId: selectedClass,
+      classData,
+      student: focusedStudent,
+      language,
+    });
 
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === targetSessionId
-            ? { ...s, messages: [...s.messages, aiMsg] }
-            : s,
-        ),
-      );
-    } catch {
-      const errMsg = {
-        id: `e-${Date.now()}`,
-        role: "assistant",
-        language: "EN",
-        timestamp: nowTime,
-        contextLabel: "Connection Notice",
-        content:
-          "Could not reach the MassarAI backend. Check that your FastAPI server is running or keep demo mode active.",
-      };
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === targetSessionId
-            ? { ...s, messages: [...s.messages, errMsg] }
-            : s,
-        ),
-      );
-    } finally {
-      setIsGenerating(false);
-    }
+    const aiMsg = {
+      id: `a-${Date.now()}`,
+      role: "assistant",
+      language,
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      contextLabel: focusedStudent
+        ? `${selectedClass} • ${focusedStudent.name} (${focusedStudent.gpa.toFixed(2)}/20)`
+        : `${selectedClass} • Avg ${classData.stats.avgGpa.toFixed(2)}/20`,
+      content: replyText,
+    };
+
+    setSessions((prev) =>
+      prev.map((s) =>
+        s.id === targetSessionId
+          ? { ...s, messages: [...s.messages, aiMsg] }
+          : s,
+      ),
+    );
+    setIsGenerating(false);
   };
 
   const handleCopy = (id, text) => {
@@ -619,15 +465,14 @@ export default function ChatAIPage() {
 
   const contextPanelContent = (
     <div className="flex h-full flex-col gap-5 p-4 overflow-y-auto">
-      {/* Grounded Class Card */}
       <div className="rounded-2xl bg-dark-surface-container-lowest p-4 text-dark-on-surface border border-dark-outline-variant/60">
         <div className="flex items-center justify-between gap-2 mb-3">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-dark-primary">
             <GraduationCap className="h-3.5 w-3.5" />
-            Grounded Context
+            Live Context
           </span>
           <span className="font-mono text-[11px] rounded-lg bg-dark-surface-container px-2 py-0.5 text-dark-on-surface-variant">
-            {classInfo.semester}
+            {classData.semester}
           </span>
         </div>
         <h3 className="font-headline text-base font-bold text-dark-on-surface">
@@ -636,7 +481,7 @@ export default function ChatAIPage() {
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl bg-dark-surface-container-low p-2">
             <div className="font-mono tabular-nums text-sm font-bold text-dark-primary">
-              {classInfo.avgGpa.toFixed(2)}
+              {classData.stats.avgGpa.toFixed(2)}
             </div>
             <div className="text-[10px] text-dark-on-surface-variant">
               Avg /20
@@ -644,7 +489,7 @@ export default function ChatAIPage() {
           </div>
           <div className="rounded-xl bg-dark-surface-container-low p-2">
             <div className="font-mono tabular-nums text-sm font-bold text-dark-on-surface">
-              {classInfo.passRate}%
+              {classData.stats.passRate}%
             </div>
             <div className="text-[10px] text-dark-on-surface-variant">
               Pass Rate
@@ -652,7 +497,7 @@ export default function ChatAIPage() {
           </div>
           <div className="rounded-xl bg-dark-surface-container-low p-2">
             <div className="font-mono tabular-nums text-sm font-bold text-dark-tertiary">
-              {atRiskStudents.length}
+              {classData.stats.atRiskCount}
             </div>
             <div className="text-[10px] text-dark-on-surface-variant">
               &lt; 10/20
@@ -661,14 +506,13 @@ export default function ChatAIPage() {
         </div>
       </div>
 
-      {/* Focus Student Selector */}
       <div className="rounded-2xl border border-light-outline-variant/70 bg-light-surface p-4">
         <div className="flex items-center justify-between mb-2.5">
           <label
             htmlFor="focus-student-select"
             className="text-xs font-semibold uppercase tracking-wider text-light-on-surface-variant"
           >
-            Focus Student
+            Focus Student ({classData.stats.count})
           </label>
           {focusedStudent && (
             <button
@@ -687,7 +531,7 @@ export default function ChatAIPage() {
           className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-xs font-medium text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 outline-none"
         >
           <option value="">Entire Class ({selectedClass})</option>
-          {classInfo.students.map((s) => (
+          {classData.students.map((s) => (
             <option key={s.code} value={s.code}>
               {s.name} — {s.gpa.toFixed(2)}/20
             </option>
@@ -710,16 +554,15 @@ export default function ChatAIPage() {
                 {focusedStudent.gpa.toFixed(2)}/20
               </span>
             </div>
-            <div className="flex justify-between text-light-on-surface-variant">
-              <span>Exams: {focusedStudent.exam.toFixed(2)}</span>
-              <span>IA: {focusedStudent.ia.toFixed(2)}</span>
+            <div className="flex justify-between text-light-on-surface-variant font-mono tabular-nums">
+              <span>Exams: {focusedStudent.examTotal.toFixed(2)}</span>
+              <span>IA: {focusedStudent.iaTotal.toFixed(2)}</span>
               <span>Abs: {focusedStudent.absences}</span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Mobile Language Switcher */}
       <div className="sm:hidden rounded-2xl border border-light-outline-variant/70 bg-light-surface p-3.5">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-light-on-surface-variant mb-2">
           <Languages className="h-3.5 w-3.5" />
@@ -743,7 +586,6 @@ export default function ChatAIPage() {
         </div>
       </div>
 
-      {/* Recent Conversations */}
       <div className="flex-1 min-h-0 flex flex-col">
         <div className="flex items-center justify-between mb-2 px-1">
           <span className="text-xs font-semibold uppercase tracking-wider text-light-on-surface-variant">
@@ -804,9 +646,7 @@ export default function ChatAIPage() {
 
   return (
     <div className="relative flex h-[calc(100vh-4rem)] overflow-hidden bg-light-background">
-      {/* Main Chat Column */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* Scrollable Message Feed */}
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="mx-auto max-w-3xl space-y-5">
             {activeSession.messages.length === 0 ? (
@@ -836,7 +676,6 @@ export default function ChatAIPage() {
                   </p>
                 </div>
 
-                {/* Quick Starter Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {QUICK_PROMPTS.map((item) => {
                     const Icon = item.icon;
@@ -958,7 +797,6 @@ export default function ChatAIPage() {
               })
             )}
 
-            {/* Typing Indicator */}
             {isGenerating && (
               <div className="flex gap-3 justify-start">
                 <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-light-primary text-light-on-primary">
@@ -979,10 +817,8 @@ export default function ChatAIPage() {
           </div>
         </div>
 
-        {/* Pinned Composer */}
         <div className="shrink-0 border-t border-light-outline-variant/70 bg-light-surface/95 backdrop-blur px-4 sm:px-6 lg:px-8 py-3.5">
           <div className="mx-auto max-w-3xl space-y-2">
-            {/* Active Context Pills */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-xl bg-light-surface-container-low px-2.5 py-1 text-[11px] font-medium text-light-on-surface-variant">
                 <GraduationCap className="h-3.5 w-3.5 text-light-primary" />
@@ -1007,7 +843,6 @@ export default function ChatAIPage() {
               </span>
             </div>
 
-            {/* Input Box */}
             <div className="flex items-end gap-2 rounded-2xl border border-light-outline-variant bg-light-surface-container-low p-2 focus-within:border-light-primary focus-within:ring-2 focus-within:ring-light-primary/20 transition-all">
               <textarea
                 ref={textareaRef}
@@ -1037,12 +872,10 @@ export default function ChatAIPage() {
         </div>
       </div>
 
-      {/* Desktop Right Context Rail */}
       <aside className="hidden xl:flex w-80 shrink-0 flex-col border-l border-light-outline-variant/70 bg-light-surface">
         {contextPanelContent}
       </aside>
 
-      {/* Mobile/Tablet Context Drawer */}
       {contextPanelOpen && (
         <div className="xl:hidden fixed inset-0 z-40 flex justify-end">
           <div
