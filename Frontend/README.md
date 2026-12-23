@@ -1,16 +1,26 @@
-# React + Vite
+# MassarAI Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+This React/Vite app combines the MassarAI teacher workspace with the existing student-management interface.
 
-Currently, two official plugins are available:
+## Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npm install
+npm run dev
+```
 
-## React Compiler
+The MassarAI home, auth, dashboard, gradebook, import/export, and AI pages are defined in `src/routes/AppRoutes.jsx`. The existing student-management app remains available at `/student-management`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Backend configuration
 
-## Expanding the Oxlint configuration
+Copy `.env.example` to `.env` and adjust the API URLs if needed:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+- `VITE_API_BASE_URL` is used by MassarAI authentication and AI pages (defaults to `http://localhost:8000`).
+- `VITE_API_URL` is used by the student-management API (defaults to `/api`); Vite proxies `/api` to `http://localhost:8080`.
+
+## Checks
+
+```sh
+npm run lint
+npm run build
+```

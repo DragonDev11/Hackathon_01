@@ -16,6 +16,7 @@ import {
   Menu,
   X,
   ChevronDown,
+  Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
@@ -30,6 +31,7 @@ const ROUTE_TITLES = {
   "/gradebook": "Interactive Gradebook",
   "/import-export": "Massar Excel Import & Export",
   "/import": "Massar Excel Import & Export",
+  "/ai": "AI Assistant",
 };
 
 const NAV_ITEMS = [
@@ -157,7 +159,7 @@ export default function AppLayout({
               ))}
 
               <Link
-                to="/dashboard?ai=open"
+                to="/ai"
                 className="flex items-center gap-gutter-md px-gutter-md py-2.5 rounded-2xl text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container font-label text-label-lg transition-colors duration-state-change"
               >
                 <Sparkles
@@ -165,6 +167,13 @@ export default function AppLayout({
                   aria-hidden="true"
                 />
                 <span>AI Assistant</span>
+              </Link>
+              <Link
+                to="/student-management"
+                className="flex items-center gap-gutter-md px-gutter-md py-2.5 rounded-2xl text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container font-label text-label-lg transition-colors duration-state-change"
+              >
+                <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Student Management</span>
               </Link>
             </nav>
           </div>

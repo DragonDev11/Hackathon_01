@@ -1,5 +1,6 @@
+@layer legacy {
 :root {
-  /* Light surface palette (from /frontend) */
+  /* Light surface palette */
   --bg: #f0f4f1;
   --surface: #fbfdfb;
   --surface-alt: #f0f4f1;
@@ -19,7 +20,7 @@
   --warning-bg: #fef3c7;
   --warning-text: #92400e;
 
-  /* Dark surface palette (sidebar & auth showcase from /frontend) */
+  /* Dark surface palette */
   --dark-surface-lowest: #0b1411;
   --dark-surface-low: #101a16;
   --dark-surface: #15211c;
@@ -49,7 +50,7 @@ body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); 
 h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.015em; color: var(--text); }
 button, input, select, textarea { font: inherit; }
 
-/* Decorative textures from /frontend */
+/* Decorative textures */
 .bg-geometric-grid {
   background-image:
     linear-gradient(to right, rgba(236, 242, 236, 0.05) 1px, transparent 1px),
@@ -630,7 +631,7 @@ tbody tr:hover { background: rgba(208, 242, 223, 0.22); }
 .form-field { display: flex; flex-direction: column; gap: 0.35rem; }
 .form-field label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
 
-/* Split-Screen Login Page (from /frontend) */
+/* Split-Screen Login Page */
 .auth-split {
   min-height: 100vh;
   display: grid;
@@ -902,4 +903,5 @@ tbody tr:hover { background: rgba(208, 242, 223, 0.22); }
   .main-content { padding: 1rem; }
   .slider-row, .slider-row-wide, .perf-row { grid-template-columns: 1fr; }
   .stepper { grid-template-columns: repeat(2, 1fr); }
+}
 }
