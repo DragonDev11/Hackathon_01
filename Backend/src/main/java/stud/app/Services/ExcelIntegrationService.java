@@ -34,9 +34,13 @@ public class ExcelIntegrationService {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final SchoolRepo schoolRepo;
+    private final SchoolYearRepo schoolYearRepo;
     private final ClassEntityRepo classRepo;
     private final StudentRepo studentRepo;
     private final SemesterRepo semesterRepo;
+    private final ExamRepo examRepo;
+    private final SubExamRepo subExamRepo;
+    private final ActivityRepo activityRepo;
     private final ProfessorRepo professorRepo;
     private final GradeRepo gradeRepo;
     private final GradingService gradingService;
@@ -51,9 +55,18 @@ public class ExcelIntegrationService {
     private String exporterScriptPath;
 
     public JsonNode previewImport(MultipartFile file) {
+        return previewImport(file, null);
+    }
+
+    public JsonNode previewImport(MultipartFile file, Long schoolYearId) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded Excel file is empty.");
         }
+        SchoolYear targetYear = schoolYearId != null
+            ? schoolYearRepo.findById(schoolYearId)
+                .orElseThrow(() -> new ResourceNotFoundException("School year not found: " + schoolYearId))
+            : schoolYearRepo.findTopByOrderByStartYearDescEndYearDesc().orElse(null);
+
         String original = file.getOriginalFilename() != null ? file.getOriginalFilename() : "upload.xlsx";
         String suffix = original.contains(".") ? original.substring(original.lastIndexOf('.')) : ".xlsx";
         Path tempInput = null;
@@ -72,11 +85,17 @@ public class ExcelIntegrationService {
 
             JsonNode parsed = objectMapper.readTree(Files.readString(tempOutput, StandardCharsets.UTF_8));
             if (parsed instanceof ObjectNode root && root.has("classes")) {
+                if (targetYear != null) {
+                    root.put("schoolYearId", targetYear.getId());
+                    root.put("schoolYearLabel", targetYear.getStartYear() + "/" + targetYear.getEndYear());
+                }
                 int existingCount = 0;
                 for (JsonNode clsNode : root.get("classes")) {
                     for (JsonNode studentNode : clsNode.path("students")) {
                         String code = studentNode.path("massarCode").asText("").trim().toUpperCase();
-                        boolean exists = !code.isEmpty() && studentRepo.existsByMassarCodeIgnoreCase(code);
+                        boolean exists = !code.isEmpty() && (targetYear != null
+                            ? studentRepo.existsBySchoolYearIdAndMassarCodeIgnoreCase(targetYear.getId(), code)
+                            : studentRepo.existsByMassarCodeIgnoreCase(code));
                         if (studentNode instanceof ObjectNode sObj) {
                             sObj.put("alreadyExists", exists);
                         }
@@ -97,9 +116,24 @@ public class ExcelIntegrationService {
     }
 
     public Map<String, Object> confirmImport(JsonNode parsedPayload) {
+        return confirmImport(parsedPayload, null);
+    }
+
+    public Map<String, Object> confirmImport(JsonNode parsedPayload, Long querySchoolYearId) {
         if (parsedPayload == null || !parsedPayload.has("classes")) {
             throw new BadRequestException("Invalid parsed payload: missing 'classes'.");
         }
+        Long requestedYearId = querySchoolYearId != null
+            ? querySchoolYearId
+            : (parsedPayload.hasNonNull("schoolYearId") && parsedPayload.get("schoolYearId").asLong(0) > 0
+                ? parsedPayload.get("schoolYearId").asLong()
+                : null);
+        SchoolYear targetYear = requestedYearId != null
+            ? schoolYearRepo.findById(requestedYearId)
+                .orElseThrow(() -> new ResourceNotFoundException("School year not found: " + requestedYearId))
+            : schoolYearRepo.findTopByOrderByStartYearDescEndYearDesc()
+                .orElseThrow(() -> new BadRequestException("No school year exists yet. Create a school year before importing."));
+
         boolean skipDuplicates = !parsedPayload.has("skipDuplicates") || parsedPayload.path("skipDuplicates").asBoolean(true);
         int createdClasses = 0;
         int importedStudents = 0;
@@ -114,12 +148,13 @@ public class ExcelIntegrationService {
             JsonNode meta = clsNode.path("metadata");
             School school = resolveOrCreateSchool(meta);
 
-            ClassEntity classEntity = classRepo.findByNameIgnoreCase(className).orElse(null);
+            ClassEntity classEntity = classRepo.findBySchoolYearIdAndNameIgnoreCase(targetYear.getId(), className).orElse(null);
             if (classEntity == null) {
                 classEntity = classRepo.save(ClassEntity.builder()
                     .name(className)
                     .level(textOrNull(meta, "level"))
                     .school(school)
+                    .schoolYear(targetYear)
                     .build());
                 createdClasses++;
             }
@@ -139,7 +174,7 @@ public class ExcelIntegrationService {
                 String firstName = studentNode.path("firstName").asText("").trim();
                 String birthPlace = textOrNull(studentNode, "birthPlace");
 
-                Student existing = studentRepo.findByMassarCodeIgnoreCase(code).orElse(null);
+                Student existing = studentRepo.findBySchoolYearIdAndMassarCodeIgnoreCase(targetYear.getId(), code).orElse(null);
                 if (existing != null) {
                     if (skipDuplicates) {
                         skippedDuplicates++;
@@ -164,6 +199,7 @@ public class ExcelIntegrationService {
                     .birthDate(birthDate)
                     .birthPlace(birthPlace)
                     .studentClass(classEntity)
+                    .schoolYear(targetYear)
                     .archived(false)
                     .build());
                 importedStudents++;
@@ -171,6 +207,8 @@ public class ExcelIntegrationService {
         }
 
         return Map.of(
+            "schoolYearId", targetYear.getId(),
+            "schoolYearLabel", targetYear.getStartYear() + "/" + targetYear.getEndYear(),
             "createdClasses", createdClasses,
             "importedStudents", importedStudents,
             "updatedStudents", updatedStudents,
@@ -180,11 +218,16 @@ public class ExcelIntegrationService {
 
     @Transactional(readOnly = true)
     public byte[] exportClassNotesCC(Long classId, Long semesterId) {
+        return exportClassNotesCC(classId, semesterId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportClassNotesCC(Long classId, Long semesterId, Long schoolYearId) {
         ClassEntity classEntity = classRepo.findById(classId)
             .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + classId));
         Semester semester = semesterRepo.findById(semesterId)
             .orElseThrow(() -> new ResourceNotFoundException("Semester not found: " + semesterId));
-        ClassStatisticsDTO stats = gradingService.computeClassStatistics(classId, semesterId);
+        ClassStatisticsDTO stats = gradingService.computeClassStatistics(classId, semesterId, schoolYearId);
         List<Student> students = studentRepo.findByStudentClassIdAndArchivedFalseOrderByFamilyNameAscNameAsc(classId);
 
         Map<Long, StudentSemesterResultDTO> byStudent = new HashMap<>();
@@ -207,10 +250,23 @@ public class ExcelIntegrationService {
         metadata.put("semesterNumber", semester.getNumber());
         metadata.put("schoolYear", year != null ? year.getStartYear() + "/" + year.getEndYear() : "");
 
+        List<Long> semesterAssessmentIds = new ArrayList<>();
+        for (Exam exam : examRepo.findBySemesterIdOrderByNumberAsc(semester.getId())) {
+            semesterAssessmentIds.add(exam.getId());
+            for (SubExam sub : subExamRepo.findByExamIdOrderByNumberAsc(exam.getId())) {
+                semesterAssessmentIds.add(sub.getId());
+            }
+        }
+        for (Activity activity : activityRepo.findBySemesterIdOrderByNumberAsc(semester.getId())) {
+            semesterAssessmentIds.add(activity.getId());
+        }
+
         Map<Long, Map<Long, Grade>> gradesByStudent = new HashMap<>();
-        for (Grade g : gradeRepo.findByStudentStudentClassId(classId)) {
-            gradesByStudent.computeIfAbsent(g.getStudent().getId(), k -> new HashMap<>())
-                .put(g.getAssessment().getId(), g);
+        if (!semesterAssessmentIds.isEmpty()) {
+            for (Grade g : gradeRepo.findByStudentStudentClassIdAndAssessmentIdIn(classId, semesterAssessmentIds)) {
+                gradesByStudent.computeIfAbsent(g.getStudent().getId(), k -> new HashMap<>())
+                    .put(g.getAssessment().getId(), g);
+            }
         }
 
         List<Map<String, Object>> studentRows = new ArrayList<>();

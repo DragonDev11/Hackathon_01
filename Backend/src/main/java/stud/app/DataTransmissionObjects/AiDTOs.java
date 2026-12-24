@@ -29,6 +29,7 @@ public final class AiDTOs {
     @AllArgsConstructor
     @Builder
     public static class AiChatRequest {
+        private Long schoolYearId;
         private Long classId;
         private Long semesterId;
         private Long studentId;
@@ -64,6 +65,8 @@ public final class AiDTOs {
         private String reply;
         private String model;
         private String language;
+        private Long schoolYearId;
+        private String schoolYearLabel;
         private Long classId;
         private String className;
         private Long semesterId;
@@ -80,6 +83,8 @@ public final class AiDTOs {
     public static class AiStatusResponse {
         private boolean configured;
         private String model;
+        private Long schoolYearId;
+        private String schoolYearLabel;
         private int totalClasses;
         private int totalStudents;
         private long totalGrades;

@@ -8,6 +8,7 @@ import stud.app.DataTransmissionObjects.AiDTOs.*;
 import stud.app.DataTransmissionObjects.GradingDTOs.*;
 import stud.app.Entities.*;
 import stud.app.Exceptions.BadRequestException;
+import stud.app.Exceptions.ResourceNotFoundException;
 import stud.app.Repositories.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -71,6 +72,25 @@ public class GeminiAiService {
 
     @Transactional(readOnly = true)
     public AiStatusResponse getStatus() {
+        return getStatus(null);
+    }
+
+    @Transactional(readOnly = true)
+    public AiStatusResponse getStatus(Long schoolYearId) {
+        if (schoolYearId != null) {
+            SchoolYear year = schoolYearRepo.findById(schoolYearId)
+                .orElseThrow(() -> new ResourceNotFoundException("School year not found: " + schoolYearId));
+            return AiStatusResponse.builder()
+                .configured(isConfigured())
+                .model(resolveModel())
+                .schoolYearId(year.getId())
+                .schoolYearLabel(year.getStartYear() + "/" + year.getEndYear())
+                .totalClasses((int) classRepo.countBySchoolYearId(year.getId()))
+                .totalStudents((int) studentRepo.countBySchoolYearId(year.getId()))
+                .totalGrades(gradeRepo.countByStudentSchoolYearId(year.getId()))
+                .totalSemesters((int) semesterRepo.countBySchoolYearId(year.getId()))
+                .build();
+        }
         return AiStatusResponse.builder()
             .configured(isConfigured())
             .model(resolveModel())
@@ -97,28 +117,67 @@ public class GeminiAiService {
             ? req.getTone().trim()
             : "Formal Massar";
 
+        SchoolYear focusedYear = req.getSchoolYearId() != null
+            ? schoolYearRepo.findById(req.getSchoolYearId())
+                .orElseThrow(() -> new ResourceNotFoundException("School year not found: " + req.getSchoolYearId()))
+            : null;
+
         ClassEntity focusedClass = req.getClassId() != null
-            ? classRepo.findById(req.getClassId()).orElse(null)
+            ? classRepo.findById(req.getClassId())
+                .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + req.getClassId()))
             : null;
         Semester focusedSemester = req.getSemesterId() != null
-            ? semesterRepo.findById(req.getSemesterId()).orElse(null)
+            ? semesterRepo.findById(req.getSemesterId())
+                .orElseThrow(() -> new ResourceNotFoundException("Semester not found: " + req.getSemesterId()))
             : null;
         Student focusedStudent = req.getStudentId() != null
-            ? studentRepo.findById(req.getStudentId()).orElse(null)
+            ? studentRepo.findById(req.getStudentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found: " + req.getStudentId()))
             : null;
+
+        if (focusedYear != null) {
+            if (focusedClass != null && focusedClass.getSchoolYear() != null
+                    && !focusedClass.getSchoolYear().getId().equals(focusedYear.getId())) {
+                throw new BadRequestException("Selected class does not belong to school year " + focusedYear.getId() + ".");
+            }
+            if (focusedSemester != null && focusedSemester.getSchoolYear() != null
+                    && !focusedSemester.getSchoolYear().getId().equals(focusedYear.getId())) {
+                throw new BadRequestException("Selected semester does not belong to school year " + focusedYear.getId() + ".");
+            }
+            if (focusedStudent != null && focusedStudent.getSchoolYear() != null
+                    && !focusedStudent.getSchoolYear().getId().equals(focusedYear.getId())) {
+                throw new BadRequestException("Selected student does not belong to school year " + focusedYear.getId() + ".");
+            }
+        }
+
+        if (focusedYear == null) {
+            if (focusedSemester != null && focusedSemester.getSchoolYear() != null) {
+                focusedYear = focusedSemester.getSchoolYear();
+            } else if (focusedClass != null && focusedClass.getSchoolYear() != null) {
+                focusedYear = focusedClass.getSchoolYear();
+            } else if (focusedStudent != null && focusedStudent.getSchoolYear() != null) {
+                focusedYear = focusedStudent.getSchoolYear();
+            }
+        }
 
         if (focusedClass == null && focusedStudent != null) {
             focusedClass = focusedStudent.getStudentClass();
         }
         if (focusedSemester == null) {
-            focusedSemester = semesterRepo.findAll().stream()
-                .min(Comparator.comparingInt(Semester::getNumber))
-                .orElse(null);
+            if (focusedYear != null) {
+                focusedSemester = semesterRepo.findBySchoolYearIdOrderByNumberAsc(focusedYear.getId()).stream()
+                    .findFirst().orElse(null);
+            } else {
+                focusedSemester = semesterRepo.findAll().stream()
+                    .min(Comparator.comparingInt(Semester::getNumber))
+                    .orElse(null);
+            }
         }
 
-        DatabaseSnapshot snapshot = buildDatabaseSnapshot(focusedClass, focusedSemester, focusedStudent);
+        DatabaseSnapshot snapshot = buildDatabaseSnapshot(focusedYear, focusedClass, focusedSemester, focusedStudent);
         String systemPrompt = buildSystemPrompt(
             snapshot.text(),
+            focusedYear,
             focusedClass,
             focusedSemester,
             focusedStudent,
@@ -132,6 +191,9 @@ public class GeminiAiService {
         snapshot.summary().setPromptTokens(result.promptTokens());
         snapshot.summary().setCompletionTokens(result.completionTokens());
 
+        String yearLabel = focusedYear != null
+            ? focusedYear.getStartYear() + "/" + focusedYear.getEndYear()
+            : null;
         String semesterLabel = focusedSemester != null
             ? "Semester " + focusedSemester.getNumber()
                 + (focusedSemester.getSchoolYear() != null
@@ -143,6 +205,8 @@ public class GeminiAiService {
             .reply(result.text())
             .model(resolveModel())
             .language(language)
+            .schoolYearId(focusedYear != null ? focusedYear.getId() : null)
+            .schoolYearLabel(yearLabel)
             .classId(focusedClass != null ? focusedClass.getId() : null)
             .className(focusedClass != null ? focusedClass.getName() : null)
             .semesterId(focusedSemester != null ? focusedSemester.getId() : null)
@@ -154,8 +218,8 @@ public class GeminiAiService {
     }
 
     /**
-     * Builds a complete, compact text snapshot of the entire StudApp database.
-     * Exposed package-private for thorough unit testing.
+     * Builds a complete, compact text snapshot of the workspace database, strictly scoped
+     * to focusedYear when provided so no cross-year data leaks into Gemini context.
      */
     @Transactional(readOnly = true)
     DatabaseSnapshot buildDatabaseSnapshot(
@@ -163,26 +227,49 @@ public class GeminiAiService {
         Semester focusedSemester,
         Student focusedStudent
     ) {
+        return buildDatabaseSnapshot(null, focusedClass, focusedSemester, focusedStudent);
+    }
+
+    @Transactional(readOnly = true)
+    DatabaseSnapshot buildDatabaseSnapshot(
+        SchoolYear focusedYear,
+        ClassEntity focusedClass,
+        Semester focusedSemester,
+        Student focusedStudent
+    ) {
         List<Professor> professors = professorRepo.findAll();
         List<School> schools = schoolRepo.findAll();
         GradingConfig config = gradingService.getActiveConfig();
-        List<SchoolYear> years = schoolYearRepo.findAll();
-        List<Semester> allSemesters = semesterRepo.findAll().stream()
+        List<SchoolYear> years = focusedYear != null
+            ? List.of(focusedYear)
+            : schoolYearRepo.findAllByOrderByStartYearDescEndYearDesc();
+        List<Semester> allSemesters = (focusedYear != null
+                ? semesterRepo.findBySchoolYearIdOrderByNumberAsc(focusedYear.getId())
+                : semesterRepo.findAll())
+            .stream()
             .sorted(Comparator
                 .comparing((Semester s) -> s.getSchoolYear() != null ? s.getSchoolYear().getStartYear() : 0)
                 .thenComparingInt(Semester::getNumber))
             .toList();
         List<ActivityType> activityTypes = activityTypeRepo.findAll();
-        List<ClassEntity> classes = classRepo.findAll().stream()
+        List<ClassEntity> classes = (focusedYear != null
+                ? classRepo.findBySchoolYearIdOrderByNameAsc(focusedYear.getId())
+                : classRepo.findAll())
+            .stream()
             .sorted(Comparator.comparing(c -> c.getName() != null ? c.getName() : ""))
             .toList();
-        List<Student> allStudents = studentRepo.findAll().stream()
+        List<Student> allStudents = (focusedYear != null
+                ? studentRepo.findBySchoolYearIdOrderByFamilyNameAscNameAsc(focusedYear.getId())
+                : studentRepo.findAll())
+            .stream()
             .sorted(Comparator
                 .comparing((Student s) -> s.getStudentClass() != null ? s.getStudentClass().getName() : "")
                 .thenComparing(s -> s.getFamilyName() != null ? s.getFamilyName() : "")
                 .thenComparing(s -> s.getName() != null ? s.getName() : ""))
             .toList();
-        List<Grade> allGrades = gradeRepo.findAll();
+        List<Grade> allGrades = focusedYear != null
+            ? gradeRepo.findByStudentSchoolYearId(focusedYear.getId())
+            : gradeRepo.findAll();
 
         // Index grades by studentId -> assessmentId -> Grade
         Map<Long, Map<Long, Grade>> gradesByStudent = new HashMap<>();
@@ -497,6 +584,18 @@ public class GeminiAiService {
         String language,
         String tone
     ) {
+        return buildSystemPrompt(databaseSnapshot, null, focusedClass, focusedSemester, focusedStudent, language, tone);
+    }
+
+    String buildSystemPrompt(
+        String databaseSnapshot,
+        SchoolYear focusedYear,
+        ClassEntity focusedClass,
+        Semester focusedSemester,
+        Student focusedStudent,
+        String language,
+        String tone
+    ) {
         String langInstruction = switch (language) {
             case "AR" -> "Respond in clear, professional Modern Standard Arabic (العربية الفصحى). When drafting Massar remarks (ملاحظات مسار), make them concise, official, and ready to copy-paste.";
             case "DARIJA" -> "Respond in natural, respectful Moroccan Darija (الدارجة المغربية، بأحرف عربية واضحة ومبسطة) suitable for a Moroccan teacher. Keep technical numbers and Massar codes exact.";
@@ -505,6 +604,7 @@ public class GeminiAiService {
         };
 
         String focusBlock = "ACTIVE UI SELECTION:\n"
+            + "- Selected School Year: " + (focusedYear != null ? focusedYear.getStartYear() + "/" + focusedYear.getEndYear() + " (id=" + focusedYear.getId() + ")" : "All years") + "\n"
             + "- Selected Class: " + (focusedClass != null ? focusedClass.getName() + " (id=" + focusedClass.getId() + ")" : "All classes (none specifically selected)") + "\n"
             + "- Selected Semester: " + (focusedSemester != null ? "Semester " + focusedSemester.getNumber() + " (id=" + focusedSemester.getId() + ")" : "Not specified") + "\n"
             + "- Selected Student: " + (focusedStudent != null

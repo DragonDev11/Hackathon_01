@@ -40,14 +40,27 @@ CREATE TABLE IF NOT EXISTS professors (
     update_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS school_years (
+    id BIGSERIAL PRIMARY KEY,
+    start_year INT NOT NULL,
+    end_year INT NOT NULL,
+    creation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    update_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (start_year, end_year)
+);
+
 CREATE TABLE IF NOT EXISTS classes (
     id BIGSERIAL PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     level VARCHAR(150),
     school_id BIGINT REFERENCES schools(id),
+    school_year_id BIGINT NOT NULL REFERENCES school_years(id) ON DELETE RESTRICT,
     creation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    update_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    update_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (school_year_id, name)
 );
+
+CREATE INDEX IF NOT EXISTS idx_classes_school_year ON classes(school_year_id);
 
 CREATE TABLE IF NOT EXISTS professor_classes (
     professor_id BIGINT NOT NULL REFERENCES professors(id) ON DELETE CASCADE,
@@ -57,7 +70,7 @@ CREATE TABLE IF NOT EXISTS professor_classes (
 
 CREATE TABLE IF NOT EXISTS students (
     id BIGSERIAL PRIMARY KEY,
-    massar_code VARCHAR(20) NOT NULL UNIQUE,
+    massar_code VARCHAR(20) NOT NULL,
     family_name VARCHAR(50) NOT NULL,
     first_name VARCHAR(50) NOT NULL,
     gender VARCHAR(10),
@@ -65,18 +78,14 @@ CREATE TABLE IF NOT EXISTS students (
     birth_place VARCHAR(255),
     archived BOOLEAN NOT NULL DEFAULT FALSE,
     class_id BIGINT NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-    creation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    update_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS school_years (
-    id BIGSERIAL PRIMARY KEY,
-    start_year INT NOT NULL,
-    end_year INT NOT NULL,
+    school_year_id BIGINT NOT NULL REFERENCES school_years(id) ON DELETE RESTRICT,
     creation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     update_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (start_year, end_year)
+    UNIQUE (school_year_id, massar_code)
 );
+
+CREATE INDEX IF NOT EXISTS idx_students_school_year ON students(school_year_id);
+CREATE INDEX IF NOT EXISTS idx_students_class_id ON students(class_id);
 
 CREATE TABLE IF NOT EXISTS semesters (
     id BIGSERIAL PRIMARY KEY,

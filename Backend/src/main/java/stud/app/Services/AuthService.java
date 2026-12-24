@@ -281,19 +281,30 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public ProfessorProfileDTO getProfile(Long professorId) {
+        return getProfile(professorId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ProfessorProfileDTO getProfile(Long professorId, Long schoolYearId) {
         Professor prof = (professorId != null)
             ? professorRepo.findById(professorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Professor not found: " + professorId))
             : professorRepo.findAll().stream().findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("No professor profile found."));
 
-        List<ClassDTO> allClasses = classService.getAll();
+        SchoolYear activeYear = schoolYearId != null
+            ? schoolYearRepo.findById(schoolYearId)
+                .orElseThrow(() -> new ResourceNotFoundException("School year not found: " + schoolYearId))
+            : schoolYearRepo.findTopByOrderByStartYearDescEndYearDesc().orElse(null);
+
+        List<ClassDTO> allClasses = activeYear != null
+            ? classService.getAll(activeYear.getId())
+            : classService.getAll();
         SchoolDTO school = schoolRepo.findAll().stream().findFirst().map(schoolService::toDto).orElse(null);
         int totalStudents = allClasses.stream().mapToInt(ClassDTO::getStudentCount).sum();
-        String currentYear = schoolYearRepo.findAll().stream()
-            .findFirst()
-            .map(y -> y.getStartYear() + "/" + y.getEndYear())
-            .orElse(null);
+        String currentYear = activeYear != null
+            ? activeYear.getStartYear() + "/" + activeYear.getEndYear()
+            : null;
 
         return ProfessorProfileDTO.builder()
             .professor(toDto(prof))

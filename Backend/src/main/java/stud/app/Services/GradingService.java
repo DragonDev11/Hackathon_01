@@ -201,10 +201,33 @@ public class GradingService {
      */
     @Transactional(readOnly = true)
     public ClassStatisticsDTO computeClassStatistics(Long classId, Long semesterId) {
+        return computeClassStatistics(classId, semesterId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ClassStatisticsDTO computeClassStatistics(Long classId, Long semesterId, Long schoolYearId) {
         ClassEntity classEntity = classRepo.findById(classId)
             .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + classId));
         Semester semester = semesterRepo.findById(semesterId)
             .orElseThrow(() -> new ResourceNotFoundException("Semester not found: " + semesterId));
+        SchoolYear classYear = classEntity.getSchoolYear();
+        SchoolYear semYear = semester.getSchoolYear();
+        if (schoolYearId != null) {
+            if (classYear != null && !classYear.getId().equals(schoolYearId)) {
+                throw new BadRequestException("Class " + classId + " does not belong to school year " + schoolYearId + ".");
+            }
+            if (semYear != null && !semYear.getId().equals(schoolYearId)) {
+                throw new BadRequestException("Semester " + semesterId + " does not belong to school year " + schoolYearId + ".");
+            }
+        }
+        if (classYear != null && semYear != null && !classYear.getId().equals(semYear.getId())) {
+            throw new BadRequestException(
+                "Class " + classEntity.getName() + " (" + classYear.getStartYear() + "/" + classYear.getEndYear()
+                    + ") does not belong to the same school year as Semester " + semester.getNumber()
+                    + " (" + semYear.getStartYear() + "/" + semYear.getEndYear() + ")."
+            );
+        }
+        SchoolYear activeYear = semYear != null ? semYear : classYear;
         GradingConfig config = getActiveConfig();
         BigDecimal cap = capMax(config);
 
@@ -213,11 +236,20 @@ public class GradingService {
         List<Activity> activities = activityRepo.findBySemesterIdOrderByNumberAsc(semester.getId());
 
         Map<Long, List<SubExam>> subExamsByExam = new HashMap<>();
+        List<Long> semesterAssessmentIds = new ArrayList<>();
         for (Exam exam : exams) {
-            subExamsByExam.put(exam.getId(), subExamRepo.findByExamIdOrderByNumberAsc(exam.getId()));
+            semesterAssessmentIds.add(exam.getId());
+            List<SubExam> subs = subExamRepo.findByExamIdOrderByNumberAsc(exam.getId());
+            subExamsByExam.put(exam.getId(), subs);
+            for (SubExam sub : subs) {
+                semesterAssessmentIds.add(sub.getId());
+            }
+        }
+        for (Activity activity : activities) {
+            semesterAssessmentIds.add(activity.getId());
         }
 
-        Map<Long, Map<Long, Grade>> gradesByStudent = loadGradesByStudent(classId);
+        Map<Long, Map<Long, Grade>> gradesByStudent = loadGradesByStudent(classId, semesterAssessmentIds);
 
         // Precompute class max per activity for SRS normalization
         Map<Long, BigDecimal> maxByActivity = new HashMap<>();
@@ -288,6 +320,8 @@ public class GradingService {
         strugglingStudents = strugglingStudents.stream().limit(3).toList();
 
         return ClassStatisticsDTO.builder()
+            .schoolYearId(activeYear != null ? activeYear.getId() : null)
+            .schoolYearLabel(activeYear != null ? activeYear.getStartYear() + "/" + activeYear.getEndYear() : null)
             .classId(classEntity.getId())
             .className(classEntity.getName())
             .semesterId(semester.getId())
@@ -308,26 +342,42 @@ public class GradingService {
     }
 
     /**
-     * Full student profile including current semester breakdown and yearly GPA across all semesters.
+     * Full student profile including current semester breakdown and yearly GPA across all semesters in the student's school year.
      */
     @Transactional(readOnly = true)
     public StudentProfileDTO getStudentProfile(Long studentId, Long currentSemesterId) {
+        return getStudentProfile(studentId, currentSemesterId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public StudentProfileDTO getStudentProfile(Long studentId, Long currentSemesterId, Long schoolYearId) {
         Student student = studentRepo.findById(studentId)
             .orElseThrow(() -> new ResourceNotFoundException("Student not found: " + studentId));
+        SchoolYear studentYear = student.getSchoolYear() != null
+            ? student.getSchoolYear()
+            : student.getStudentClass().getSchoolYear();
+        if (schoolYearId != null && studentYear != null && !studentYear.getId().equals(schoolYearId)) {
+            throw new BadRequestException("Student " + studentId + " does not belong to school year " + schoolYearId + ".");
+        }
         GradingConfig config = getActiveConfig();
         BigDecimal cap = capMax(config);
 
-        List<Semester> allSemesters = semesterRepo.findAll().stream()
-            .sorted(Comparator.comparingInt(Semester::getNumber))
-            .toList();
-
         if (currentSemesterId != null) {
-            Semester current = semesterRepo.findById(currentSemesterId).orElse(null);
-            if (current != null && current.getSchoolYear() != null) {
-                Long yearId = current.getSchoolYear().getId();
-                allSemesters = semesterRepo.findBySchoolYearIdOrderByNumberAsc(yearId);
+            Semester current = semesterRepo.findById(currentSemesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Semester not found: " + currentSemesterId));
+            if (studentYear != null && current.getSchoolYear() != null
+                    && !current.getSchoolYear().getId().equals(studentYear.getId())) {
+                throw new BadRequestException(
+                    "Semester " + currentSemesterId + " does not belong to the student's school year."
+                );
             }
         }
+
+        List<Semester> allSemesters = studentYear != null
+            ? semesterRepo.findBySchoolYearIdOrderByNumberAsc(studentYear.getId())
+            : semesterRepo.findAll().stream()
+                .sorted(Comparator.comparingInt(Semester::getNumber))
+                .toList();
 
         Long classId = student.getStudentClass().getId();
         List<SemesterPerformanceDTO> performances = new ArrayList<>();
@@ -336,7 +386,7 @@ public class GradingService {
         SemesterPerformanceDTO currentPerf = null;
 
         for (Semester sem : allSemesters) {
-            ClassStatisticsDTO stats = computeClassStatistics(classId, sem.getId());
+            ClassStatisticsDTO stats = computeClassStatistics(classId, sem.getId(), studentYear != null ? studentYear.getId() : null);
             StudentSemesterResultDTO found = stats.getRankings().stream()
                 .filter(r -> r.getStudentId().equals(studentId))
                 .findFirst()
@@ -374,9 +424,13 @@ public class GradingService {
             .archived(student.isArchived())
             .classId(classId)
             .className(student.getStudentClass().getName())
+            .schoolYearId(studentYear != null ? studentYear.getId() : null)
+            .schoolYearLabel(studentYear != null ? studentYear.getStartYear() + "/" + studentYear.getEndYear() : null)
             .build();
 
         return StudentProfileDTO.builder()
+            .schoolYearId(studentYear != null ? studentYear.getId() : null)
+            .schoolYearLabel(studentYear != null ? studentYear.getStartYear() + "/" + studentYear.getEndYear() : null)
             .student(studentDto)
             .currentSemesterId(currentPerf != null ? currentPerf.getSemesterId() : null)
             .currentSemester(currentPerf)
@@ -397,10 +451,19 @@ public class GradingService {
         List<Exam> exams = examRepo.findBySemesterIdOrderByNumberAsc(semester.getId());
         List<Activity> activities = activityRepo.findBySemesterIdOrderByNumberAsc(semester.getId());
         Map<Long, List<SubExam>> subExamsByExam = new HashMap<>();
+        List<Long> semesterAssessmentIds = new ArrayList<>();
         for (Exam exam : exams) {
-            subExamsByExam.put(exam.getId(), subExamRepo.findByExamIdOrderByNumberAsc(exam.getId()));
+            semesterAssessmentIds.add(exam.getId());
+            List<SubExam> subs = subExamRepo.findByExamIdOrderByNumberAsc(exam.getId());
+            subExamsByExam.put(exam.getId(), subs);
+            for (SubExam sub : subs) {
+                semesterAssessmentIds.add(sub.getId());
+            }
         }
-        Map<Long, Map<Long, Grade>> gradesByStudent = loadGradesByStudent(classId);
+        for (Activity activity : activities) {
+            semesterAssessmentIds.add(activity.getId());
+        }
+        Map<Long, Map<Long, Grade>> gradesByStudent = loadGradesByStudent(classId, semesterAssessmentIds);
         Map<Long, BigDecimal> maxByActivity = new HashMap<>();
         for (Activity activity : activities) {
             BigDecimal maxVal = BigDecimal.ZERO;
@@ -555,6 +618,18 @@ public class GradingService {
     private Map<Long, Map<Long, Grade>> loadGradesByStudent(Long classId) {
         Map<Long, Map<Long, Grade>> map = new HashMap<>();
         for (Grade grade : gradeRepo.findByStudentStudentClassId(classId)) {
+            map.computeIfAbsent(grade.getStudent().getId(), k -> new HashMap<>())
+                .put(grade.getAssessment().getId(), grade);
+        }
+        return map;
+    }
+
+    private Map<Long, Map<Long, Grade>> loadGradesByStudent(Long classId, List<Long> assessmentIds) {
+        if (assessmentIds == null || assessmentIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Map<Long, Grade>> map = new HashMap<>();
+        for (Grade grade : gradeRepo.findByStudentStudentClassIdAndAssessmentIdIn(classId, assessmentIds)) {
             map.computeIfAbsent(grade.getStudent().getId(), k -> new HashMap<>())
                 .put(grade.getAssessment().getId(), grade);
         }

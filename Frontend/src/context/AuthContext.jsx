@@ -55,9 +55,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshProfile = useCallback(
-    async (profId) => {
+    async (profId, schoolYearId) => {
       const targetId = profId ?? teacher?.id;
-      const profile = await api.getProfile(targetId);
+      const profile = await api.getProfile(targetId, schoolYearId);
       setProfessorProfile(profile);
       if (profile?.professor) {
         persistTeacher(profile.professor);

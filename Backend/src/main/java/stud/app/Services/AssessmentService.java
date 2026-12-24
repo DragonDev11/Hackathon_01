@@ -31,6 +31,8 @@ public class AssessmentService {
     private final ActivityTypeRepo activityTypeRepo;
     private final AssessmentRepo assessmentRepo;
     private final StudentRepo studentRepo;
+    private final ClassEntityRepo classRepo;
+    private final SchoolYearRepo schoolYearRepo;
     private final GradeRepo gradeRepo;
     private final GradingService gradingService;
     private final SchoolYearService schoolYearService;
@@ -239,6 +241,21 @@ public class AssessmentService {
             .orElseThrow(() -> new ResourceNotFoundException("Student not found: " + req.getStudentId()));
         Assessment assessment = assessmentRepo.findById(req.getAssessmentId())
             .orElseThrow(() -> new ResourceNotFoundException("Assessment not found: " + req.getAssessmentId()));
+        SchoolYear studentYear = student.getSchoolYear() != null
+            ? student.getSchoolYear()
+            : student.getStudentClass().getSchoolYear();
+        SchoolYear assessmentYear = resolveAssessmentSchoolYear(assessment);
+        if (req.getSchoolYearId() != null) {
+            if (studentYear != null && !studentYear.getId().equals(req.getSchoolYearId())) {
+                throw new BadRequestException("Student " + student.getId() + " does not belong to school year " + req.getSchoolYearId() + ".");
+            }
+            if (assessmentYear != null && !assessmentYear.getId().equals(req.getSchoolYearId())) {
+                throw new BadRequestException("Assessment " + assessment.getId() + " does not belong to school year " + req.getSchoolYearId() + ".");
+            }
+        }
+        if (studentYear != null && assessmentYear != null && !studentYear.getId().equals(assessmentYear.getId())) {
+            throw new BadRequestException("Cannot record a grade for a student and assessment from different school years.");
+        }
         GradingConfig config = gradingService.getActiveConfig();
 
         BigDecimal computedValue;
@@ -282,8 +299,15 @@ public class AssessmentService {
         if (bulk == null || bulk.getGrades() == null) {
             throw new BadRequestException("Grades list is required.");
         }
+        Long bulkYearId = bulk.getSchoolYearId();
         List<GradeDTO> saved = new ArrayList<>();
         for (GradeUpsertRequest req : bulk.getGrades()) {
+            if (bulkYearId != null) {
+                if (req.getSchoolYearId() != null && !bulkYearId.equals(req.getSchoolYearId())) {
+                    throw new BadRequestException("Bulk grade entry schoolYearId does not match request schoolYearId.");
+                }
+                req.setSchoolYearId(bulkYearId);
+            }
             GradeDTO dto = upsertGrade(req);
             if (dto != null) {
                 saved.add(dto);
@@ -294,12 +318,101 @@ public class AssessmentService {
 
     @Transactional(readOnly = true)
     public List<GradeDTO> listGradesForClass(Long classId) {
+        return listGradesForClass(classId, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GradeDTO> listGradesForClass(Long classId, Long schoolYearId, Long semesterId) {
+        ClassEntity cls = classRepo.findById(classId)
+            .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + classId));
+        SchoolYear classYear = cls.getSchoolYear();
+        if (schoolYearId != null && !schoolYearRepo.existsById(schoolYearId)) {
+            throw new ResourceNotFoundException("School year not found: " + schoolYearId);
+        }
+        if (schoolYearId != null && classYear != null && !classYear.getId().equals(schoolYearId)) {
+            throw new BadRequestException("Class " + classId + " does not belong to school year " + schoolYearId + ".");
+        }
+        if (semesterId != null) {
+            Semester sem = semesterRepo.findById(semesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Semester not found: " + semesterId));
+            if (schoolYearId != null && sem.getSchoolYear() != null
+                    && !sem.getSchoolYear().getId().equals(schoolYearId)) {
+                throw new BadRequestException("Semester " + semesterId + " does not belong to school year " + schoolYearId + ".");
+            }
+            if (classYear != null && sem.getSchoolYear() != null
+                    && !classYear.getId().equals(sem.getSchoolYear().getId())) {
+                throw new BadRequestException("Class and semester belong to different school years.");
+            }
+            List<Long> assessmentIds = getAssessmentIdsForSemester(semesterId);
+            if (assessmentIds.isEmpty()) {
+                return List.of();
+            }
+            return gradeRepo.findByStudentStudentClassIdAndAssessmentIdIn(classId, assessmentIds).stream()
+                .map(this::toGradeDto)
+                .toList();
+        }
         return gradeRepo.findByStudentStudentClassId(classId).stream().map(this::toGradeDto).toList();
     }
 
     @Transactional(readOnly = true)
     public List<GradeDTO> listGradesForStudent(Long studentId) {
+        return listGradesForStudent(studentId, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GradeDTO> listGradesForStudent(Long studentId, Long schoolYearId, Long semesterId) {
+        Student student = studentRepo.findById(studentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Student not found: " + studentId));
+        SchoolYear studentYear = student.getSchoolYear() != null
+            ? student.getSchoolYear()
+            : student.getStudentClass().getSchoolYear();
+        if (schoolYearId != null && studentYear != null && !studentYear.getId().equals(schoolYearId)) {
+            throw new BadRequestException("Student " + studentId + " does not belong to school year " + schoolYearId + ".");
+        }
+        if (semesterId != null) {
+            Semester sem = semesterRepo.findById(semesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Semester not found: " + semesterId));
+            if (studentYear != null && sem.getSchoolYear() != null
+                    && !studentYear.getId().equals(sem.getSchoolYear().getId())) {
+                throw new BadRequestException("Student and semester belong to different school years.");
+            }
+            List<Long> assessmentIds = getAssessmentIdsForSemester(semesterId);
+            if (assessmentIds.isEmpty()) {
+                return List.of();
+            }
+            return gradeRepo.findByStudentId(studentId).stream()
+                .filter(g -> assessmentIds.contains(g.getAssessment().getId()))
+                .map(this::toGradeDto)
+                .toList();
+        }
         return gradeRepo.findByStudentId(studentId).stream().map(this::toGradeDto).toList();
+    }
+
+    private SchoolYear resolveAssessmentSchoolYear(Assessment assessment) {
+        if (assessment instanceof SubExam sub && sub.getExam() != null && sub.getExam().getSemester() != null) {
+            return sub.getExam().getSemester().getSchoolYear();
+        }
+        if (assessment instanceof Exam ex && ex.getSemester() != null) {
+            return ex.getSemester().getSchoolYear();
+        }
+        if (assessment instanceof Activity act && act.getSemester() != null) {
+            return act.getSemester().getSchoolYear();
+        }
+        return null;
+    }
+
+    private List<Long> getAssessmentIdsForSemester(Long semesterId) {
+        List<Long> ids = new ArrayList<>();
+        for (Exam exam : examRepo.findBySemesterIdOrderByNumberAsc(semesterId)) {
+            ids.add(exam.getId());
+            for (SubExam sub : subExamRepo.findByExamIdOrderByNumberAsc(exam.getId())) {
+                ids.add(sub.getId());
+            }
+        }
+        for (Activity act : activityRepo.findBySemesterIdOrderByNumberAsc(semesterId)) {
+            ids.add(act.getId());
+        }
+        return ids;
     }
 
     public void deleteGrade(Long gradeId) {

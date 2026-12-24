@@ -10,8 +10,13 @@ import java.util.Optional;
 @Repository
 public interface StudentRepo extends JpaRepository<Student, Long> {
     Optional<Student> findByMassarCodeIgnoreCase(String massarCode);
+    Optional<Student> findBySchoolYearIdAndMassarCodeIgnoreCase(Long schoolYearId, String massarCode);
     boolean existsByMassarCodeIgnoreCase(String massarCode);
+    boolean existsBySchoolYearIdAndMassarCodeIgnoreCase(Long schoolYearId, String massarCode);
     List<Student> findByStudentClassIdOrderByFamilyNameAscNameAsc(Long classId);
     List<Student> findByStudentClassIdAndArchivedFalseOrderByFamilyNameAscNameAsc(Long classId);
+    List<Student> findBySchoolYearIdOrderByFamilyNameAscNameAsc(Long schoolYearId);
+    List<Student> findBySchoolYearIdAndArchivedFalseOrderByFamilyNameAscNameAsc(Long schoolYearId);
     List<Student> findByArchivedFalseOrderByFamilyNameAscNameAsc();
+    long countBySchoolYearId(Long schoolYearId);
 }

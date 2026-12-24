@@ -47,6 +47,11 @@ public class AcademicController {
         return schoolYearService.addSemester(yearId);
     }
 
+    @GetMapping("/years/{yearId}/semesters")
+    public List<SemesterDTO> listSemestersForYear(@PathVariable Long yearId) {
+        return schoolYearService.getSemestersForYear(yearId);
+    }
+
     @PutMapping("/semesters/{semesterId}/structure")
     public SemesterDTO updateSemesterStructure(
         @PathVariable Long semesterId,
@@ -133,13 +138,21 @@ public class AcademicController {
     }
 
     @GetMapping("/classes/{classId}/grades")
-    public List<GradeDTO> listGradesForClass(@PathVariable Long classId) {
-        return assessmentService.listGradesForClass(classId);
+    public List<GradeDTO> listGradesForClass(
+        @PathVariable Long classId,
+        @RequestParam(required = false) Long schoolYearId,
+        @RequestParam(required = false) Long semesterId
+    ) {
+        return assessmentService.listGradesForClass(classId, schoolYearId, semesterId);
     }
 
     @GetMapping("/students/{studentId}/grades")
-    public List<GradeDTO> listGradesForStudent(@PathVariable Long studentId) {
-        return assessmentService.listGradesForStudent(studentId);
+    public List<GradeDTO> listGradesForStudent(
+        @PathVariable Long studentId,
+        @RequestParam(required = false) Long schoolYearId,
+        @RequestParam(required = false) Long semesterId
+    ) {
+        return assessmentService.listGradesForStudent(studentId, schoolYearId, semesterId);
     }
 
     @PutMapping("/grades")

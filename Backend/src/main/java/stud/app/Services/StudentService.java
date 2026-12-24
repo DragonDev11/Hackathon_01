@@ -5,11 +5,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import stud.app.DataTransmissionObjects.StudentDTO;
 import stud.app.Entities.ClassEntity;
+import stud.app.Entities.SchoolYear;
 import stud.app.Entities.Student;
 import stud.app.Exceptions.BadRequestException;
 import stud.app.Exceptions.ConflictException;
 import stud.app.Exceptions.ResourceNotFoundException;
 import stud.app.Repositories.ClassEntityRepo;
+import stud.app.Repositories.SchoolYearRepo;
 import stud.app.Repositories.StudentRepo;
 
 import java.util.List;
@@ -24,14 +26,33 @@ public class StudentService {
 
     private final StudentRepo studentRepo;
     private final ClassEntityRepo classRepo;
+    private final SchoolYearRepo schoolYearRepo;
 
     @Transactional(readOnly = true)
     public List<StudentDTO> listStudents(Long classId, boolean includeArchived, String search) {
+        return listStudents(null, classId, includeArchived, search);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentDTO> listStudents(Long schoolYearId, Long classId, boolean includeArchived, String search) {
+        if (schoolYearId != null && !schoolYearRepo.existsById(schoolYearId)) {
+            throw new ResourceNotFoundException("School year not found: " + schoolYearId);
+        }
         List<Student> students;
         if (classId != null) {
+            ClassEntity cls = classRepo.findById(classId)
+                .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + classId));
+            if (schoolYearId != null && cls.getSchoolYear() != null
+                    && !cls.getSchoolYear().getId().equals(schoolYearId)) {
+                throw new BadRequestException("Class " + classId + " does not belong to school year " + schoolYearId + ".");
+            }
             students = includeArchived
                 ? studentRepo.findByStudentClassIdOrderByFamilyNameAscNameAsc(classId)
                 : studentRepo.findByStudentClassIdAndArchivedFalseOrderByFamilyNameAscNameAsc(classId);
+        } else if (schoolYearId != null) {
+            students = includeArchived
+                ? studentRepo.findBySchoolYearIdOrderByFamilyNameAscNameAsc(schoolYearId)
+                : studentRepo.findBySchoolYearIdAndArchivedFalseOrderByFamilyNameAscNameAsc(schoolYearId);
         } else {
             students = includeArchived
                 ? studentRepo.findAll()
@@ -60,14 +81,24 @@ public class StudentService {
 
     public StudentDTO create(StudentDTO dto) {
         String code = normalizeMassarCode(dto.getMassarCode());
-        if (studentRepo.existsByMassarCodeIgnoreCase(code)) {
-            throw new ConflictException("Student with Massar code already exists: " + code);
-        }
         if (dto.getClassId() == null) {
             throw new BadRequestException("classId is required.");
         }
         ClassEntity classEntity = classRepo.findById(dto.getClassId())
             .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + dto.getClassId()));
+        SchoolYear year = classEntity.getSchoolYear();
+        if (year == null) {
+            throw new BadRequestException("Target class is not linked to a school year.");
+        }
+        if (dto.getSchoolYearId() != null && !year.getId().equals(dto.getSchoolYearId())) {
+            throw new BadRequestException("Class " + classEntity.getId() + " does not belong to school year " + dto.getSchoolYearId() + ".");
+        }
+        if (studentRepo.existsBySchoolYearIdAndMassarCodeIgnoreCase(year.getId(), code)) {
+            throw new ConflictException(
+                "Student with Massar code " + code + " already exists in school year "
+                    + year.getStartYear() + "/" + year.getEndYear() + "."
+            );
+        }
         validateNames(dto.getFamilyName(), dto.getName());
 
         Student student = Student.builder()
@@ -79,16 +110,25 @@ public class StudentService {
             .birthPlace(dto.getBirthPlace())
             .archived(dto.isArchived())
             .studentClass(classEntity)
+            .schoolYear(year)
             .build();
         return toDto(studentRepo.save(student));
     }
 
     public StudentDTO update(Long id, StudentDTO dto) {
         Student existing = findEntity(id);
+        SchoolYear year = existing.getSchoolYear();
+        if (dto.getSchoolYearId() != null && year != null && !year.getId().equals(dto.getSchoolYearId())) {
+            throw new BadRequestException("Cannot move student " + id + " across school years.");
+        }
         if (dto.getMassarCode() != null) {
             String code = normalizeMassarCode(dto.getMassarCode());
-            if (!existing.getMassarCode().equalsIgnoreCase(code) && studentRepo.existsByMassarCodeIgnoreCase(code)) {
-                throw new ConflictException("Another student already uses Massar code: " + code);
+            if (!existing.getMassarCode().equalsIgnoreCase(code) && year != null
+                    && studentRepo.existsBySchoolYearIdAndMassarCodeIgnoreCase(year.getId(), code)) {
+                throw new ConflictException(
+                    "Another student already uses Massar code " + code + " in school year "
+                        + year.getStartYear() + "/" + year.getEndYear() + "."
+                );
             }
             existing.setMassarCode(code);
         }
@@ -101,6 +141,10 @@ public class StudentService {
         if (dto.getClassId() != null) {
             ClassEntity classEntity = classRepo.findById(dto.getClassId())
                 .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + dto.getClassId()));
+            if (year != null && classEntity.getSchoolYear() != null
+                    && !classEntity.getSchoolYear().getId().equals(year.getId())) {
+                throw new BadRequestException("Cannot move student to a class from a different school year.");
+            }
             existing.setStudentClass(classEntity);
         }
         return toDto(studentRepo.save(existing));
@@ -120,6 +164,9 @@ public class StudentService {
     }
 
     public StudentDTO toDto(Student s) {
+        SchoolYear y = s.getSchoolYear() != null
+            ? s.getSchoolYear()
+            : (s.getStudentClass() != null ? s.getStudentClass().getSchoolYear() : null);
         return StudentDTO.builder()
             .id(s.getId())
             .massarCode(s.getMassarCode())
@@ -131,6 +178,8 @@ public class StudentService {
             .archived(s.isArchived())
             .classId(s.getStudentClass() != null ? s.getStudentClass().getId() : null)
             .className(s.getStudentClass() != null ? s.getStudentClass().getName() : null)
+            .schoolYearId(y != null ? y.getId() : null)
+            .schoolYearLabel(y != null ? y.getStartYear() + "/" + y.getEndYear() : null)
             .build();
     }
 

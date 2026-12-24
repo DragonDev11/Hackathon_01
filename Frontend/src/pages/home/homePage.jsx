@@ -292,22 +292,14 @@ export default function HomePage() {
             aria-hidden="true"
             className="absolute inset-0 bg-geometric-grid pointer-events-none"
           />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-emerald-ambient pointer-events-none"
-          />
 
           <div className="relative z-10 w-full max-w-7xl mx-auto px-page-margin sm:px-gutter-xl grid grid-cols-1 lg:grid-cols-[54%_46%] gap-gutter-xl lg:gap-section items-center">
             {/* Left Column */}
             <div className="flex flex-col items-start gap-gutter-lg">
               <span
                 role="status"
-                className="inline-flex items-center gap-2 px-gutter-md py-1.5 rounded-full bg-dark-secondary-container border border-dark-outline-variant text-dark-on-secondary-container text-label-md font-medium"
+                className="inline-flex items-center gap-2 px-gutter-md py-1.5 border border-border-strong bg-surface text-ink text-label-md font-medium"
               >
-                <span
-                  className="w-2 h-2 rounded-full bg-dark-primary"
-                  aria-hidden="true"
-                />
                 Moroccan Teacher Workspace · Massar Compatible
               </span>
 
@@ -617,7 +609,7 @@ export default function HomePage() {
                     step="0.5"
                     value={officialExam}
                     onChange={(e) => setOfficialExam(Number(e.target.value))}
-                    className="accent-light-primary cursor-pointer"
+                    className="cursor-pointer"
                   />
                 </label>
 
@@ -635,7 +627,7 @@ export default function HomePage() {
                     step="0.5"
                     value={integratedExam}
                     onChange={(e) => setIntegratedExam(Number(e.target.value))}
-                    className="accent-light-primary cursor-pointer"
+                    className="cursor-pointer"
                   />
                 </label>
 
@@ -653,7 +645,7 @@ export default function HomePage() {
                     step="1"
                     value={participation}
                     onChange={(e) => setParticipation(Number(e.target.value))}
-                    className="accent-light-primary cursor-pointer"
+                    className="cursor-pointer"
                   />
                 </label>
 
@@ -671,7 +663,7 @@ export default function HomePage() {
                     step="1"
                     value={absence}
                     onChange={(e) => setAbsence(Number(e.target.value))}
-                    className="accent-light-primary cursor-pointer"
+                    className="cursor-pointer"
                   />
                 </label>
               </div>
@@ -907,10 +899,6 @@ export default function HomePage() {
               <div
                 aria-hidden="true"
                 className="absolute inset-0 bg-geometric-grid pointer-events-none"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-emerald-ambient pointer-events-none"
               />
 
               <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-xl">

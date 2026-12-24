@@ -41,7 +41,19 @@ public class SchoolYearService {
 
     @Transactional(readOnly = true)
     public List<SchoolYearDTO> getAll() {
-        return schoolYearRepo.findAll().stream().map(this::toYearDto).toList();
+        return schoolYearRepo.findAllByOrderByStartYearDescEndYearDesc().stream()
+            .map(this::toYearDto)
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SemesterDTO> getSemestersForYear(Long schoolYearId) {
+        if (!schoolYearRepo.existsById(schoolYearId)) {
+            throw new ResourceNotFoundException("School year not found: " + schoolYearId);
+        }
+        return semesterRepo.findBySchoolYearIdOrderByNumberAsc(schoolYearId).stream()
+            .map(this::toSemesterDto)
+            .toList();
     }
 
     public SchoolYearDTO createSchoolYear(int startYear, int endYear) {
@@ -170,6 +182,9 @@ public class SchoolYearService {
             for (WeightItem item : req.getSubExams()) {
                 SubExam sub = subExamRepo.findById(item.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Sub-exam not found: " + item.getId()));
+                if (!sub.getExam().getSemester().getId().equals(semesterId)) {
+                    throw new BadRequestException("Sub-exam " + item.getId() + " does not belong to semester " + semesterId);
+                }
                 byExam.computeIfAbsent(sub.getExam().getId(), k -> new ArrayList<>()).add(item);
             }
             for (var entry : byExam.entrySet()) {

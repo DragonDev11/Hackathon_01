@@ -38,14 +38,14 @@ function WeightSliderRow({
   const remaining = round2(Math.max(0, maxAllowed - numVal));
 
   return (
-    <div className="rounded-2xl border border-light-outline-variant/70 bg-light-surface-container-low p-3.5 space-y-2.5">
+    <div className="border border-hairline bg-surface p-3.5 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold text-light-on-surface truncate">
+          <div className="text-xs font-bold text-ink truncate">
             {label}
           </div>
           {sublabel && (
-            <div className="text-[11px] text-light-on-surface-variant">
+            <div className="text-[11px] text-muted">
               {sublabel}
             </div>
           )}
@@ -53,7 +53,7 @@ function WeightSliderRow({
 
         <div className="flex items-center gap-2 shrink-0">
           {children}
-          <div className="flex items-center gap-1 rounded-xl border border-light-outline-variant bg-light-surface px-2 py-1">
+          <div className="flex items-center gap-1 border border-border-strong bg-surface px-2 py-1">
             <input
               type="number"
               min="0"
@@ -61,9 +61,9 @@ function WeightSliderRow({
               step="0.5"
               value={numVal}
               onChange={(e) => onChange(e.target.value)}
-              className="w-14 bg-transparent text-right font-mono tabular-nums text-xs font-bold text-light-on-surface outline-none"
+              className="w-14 bg-transparent text-right font-mono tabular-nums text-xs font-bold text-ink outline-none"
             />
-            <span className="text-[11px] font-mono text-light-on-surface-variant">
+            <span className="text-[11px] font-mono text-muted">
               %
             </span>
           </div>
@@ -78,9 +78,9 @@ function WeightSliderRow({
           step="0.5"
           value={numVal}
           onChange={(e) => onChange(e.target.value)}
-          className="flex-1 h-2 cursor-pointer"
+          className="flex-1 cursor-pointer"
         />
-        <span className="text-[10px] font-mono tabular-nums text-light-on-surface-variant w-24 text-right">
+        <span className="text-[10px] font-mono tabular-nums text-muted w-24 text-right">
           {remaining > 0 ? `+${remaining}% free` : "capped 100%"}
         </span>
       </div>
@@ -94,12 +94,12 @@ function SumBadge({ sum }) {
   const under = rounded < 99.95;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono tabular-nums text-[11px] font-bold ${
+      className={`inline-flex items-center gap-1 px-2.5 py-1 border font-mono tabular-nums text-[11px] font-bold ${
         ok
-          ? "bg-light-secondary-container text-light-on-secondary-container"
+          ? "border-border-strong bg-surface text-ink"
           : under
-            ? "border border-border-strong bg-rail text-ink"
-            : "bg-light-error-container text-light-on-error-container"
+            ? "border-border-strong bg-rail text-ink"
+            : "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
       }`}
     >
       Total: {rounded.toFixed(1)}%
@@ -262,7 +262,7 @@ export default function SemestersSettingsPage() {
       });
       await refreshAcademic();
       if (selectedClassId && selectedSemesterId) {
-        await refreshClassDetails(selectedClassId, selectedSemesterId);
+        await refreshClassDetails(selectedClassId, selectedSemesterId, selectedYearId);
       }
       setDirtyYear(false);
       notify("Semester weights saved.");
@@ -273,6 +273,7 @@ export default function SemestersSettingsPage() {
     }
   }, [
     selectedYear,
+    selectedYearId,
     semDrafts,
     semWeightSum,
     refreshAcademic,
@@ -339,7 +340,7 @@ export default function SemestersSettingsPage() {
 
       await refreshAcademic();
       if (selectedClassId) {
-        await refreshClassDetails(selectedClassId, selectedSemester.id);
+        await refreshClassDetails(selectedClassId, selectedSemester.id, selectedYearId);
       }
       setDirtySem(false);
       notify(`Saved Semester ${selectedSemester.number} structure & weights.`);
@@ -350,6 +351,7 @@ export default function SemestersSettingsPage() {
     }
   }, [
     selectedSemester,
+    selectedYearId,
     splitSum,
     examWeightSum,
     activityWeightSum,
@@ -377,22 +379,18 @@ export default function SemestersSettingsPage() {
       <div className="flex items-center gap-2">
         <Link
           to="/gradebook"
-          className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl border border-light-outline-variant bg-light-surface px-3.5 py-2 text-xs font-semibold text-light-on-surface hover:bg-light-surface-container-low transition-colors"
+          className="hidden sm:inline-flex items-center gap-1.5 border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
         >
-          <Table2 className="h-4 w-4" />
+          <Table2 className="h-4 w-4" strokeWidth={1.7} />
           Open Gradebook
         </Link>
         <button
           type="button"
           disabled={saving || !selectedSemester}
           onClick={handleSaveAll}
-          className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-all shadow-sm disabled:opacity-50 ${
-            dirtyYear || dirtySem
-              ? "bg-light-primary text-light-on-primary hover:bg-light-primary-container"
-              : "border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container-low"
-          }`}
+          className="inline-flex items-center gap-1.5 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors disabled:opacity-40"
         >
-          <Save className="h-4 w-4" />
+          <Save className="h-4 w-4" strokeWidth={1.7} />
           <span>{saving ? "Saving..." : dirtyYear || dirtySem ? "Save All Settings" : "Saved"}</span>
         </button>
       </div>,
@@ -438,7 +436,7 @@ export default function SemestersSettingsPage() {
       await deleteFn();
       await refreshAcademic();
       if (selectedClassId && selectedSemesterId) {
-        await refreshClassDetails(selectedClassId, selectedSemesterId);
+        await refreshClassDetails(selectedClassId, selectedSemesterId, selectedYearId);
       }
       notify(`Removed ${type} "${item.label}".`);
     } catch (err) {
@@ -466,7 +464,7 @@ export default function SemestersSettingsPage() {
       await conflictModal.retryFn();
       await refreshAcademic();
       if (selectedClassId && selectedSemesterId) {
-        await refreshClassDetails(selectedClassId, selectedSemesterId);
+        await refreshClassDetails(selectedClassId, selectedSemesterId, selectedYearId);
       }
       notify(`Cleared grades and deleted ${conflictModal.type} "${conflictModal.label}".`);
       setConflictModal(null);
@@ -559,19 +557,19 @@ export default function SemestersSettingsPage() {
   // Empty school year state
   if (years.length === 0) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] bg-light-background px-4 sm:px-6 lg:px-8 py-12">
-        <div className="mx-auto max-w-lg rounded-2xl border border-light-outline-variant bg-light-surface p-8 text-center space-y-4 shadow-xs">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-light-secondary-container text-light-primary">
-            <Calendar className="h-6 w-6" />
+      <div className="min-h-[calc(100vh-4rem)] bg-canvas px-4 sm:px-6 lg:px-8 py-12">
+        <div className="mx-auto max-w-lg border border-border-strong bg-surface p-8 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center border border-border-strong bg-rail text-ink">
+            <Calendar className="h-6 w-6" strokeWidth={1.6} />
           </div>
-          <h2 className="font-headline text-lg font-bold text-light-on-surface">
+          <h2 className="font-headline text-lg font-bold text-ink">
             Initialize Your First School Year
           </h2>
-          <p className="text-xs text-light-on-surface-variant">
+          <p className="text-xs text-muted">
             Create an academic year to configure semesters, weighted exams, sub-exams, and integrated activities.
           </p>
           {errorBanner && (
-            <div className="rounded-xl bg-light-error-container px-3 py-2 text-xs text-light-on-error-container">
+            <div className="border border-border-strong bg-surface px-3 py-2 text-xs font-semibold text-ink">
               {errorBanner}
             </div>
           )}
@@ -582,14 +580,14 @@ export default function SemestersSettingsPage() {
               max="2040"
               value={newYearStart}
               onChange={(e) => setNewYearStart(Number(e.target.value))}
-              className="w-24 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-sm text-center outline-none focus:border-light-primary"
+              className="w-24 border border-border-strong bg-surface px-3 py-2 font-mono text-sm text-center text-ink outline-none"
             />
-            <span className="font-mono text-sm text-light-on-surface-variant">
+            <span className="font-mono text-sm text-muted">
               / {Number(newYearStart) + 1}
             </span>
             <button
               type="submit"
-              className="rounded-2xl bg-light-primary px-5 py-2 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container shadow-sm"
+              className="border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-5 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)]"
             >
               Create Year
             </button>
@@ -600,36 +598,36 @@ export default function SemestersSettingsPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-light-background px-4 sm:px-6 lg:px-8 py-6">
+    <div className="min-h-[calc(100vh-4rem)] bg-canvas px-4 sm:px-6 lg:px-8 py-6">
       <div className="mx-auto max-w-6xl space-y-6">
         {toast && (
-          <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl bg-dark-surface-container-lowest border border-dark-primary/40 px-4 py-3 text-xs font-semibold text-dark-on-surface shadow-lg">
-            <CheckCircle2 className="h-4 w-4 text-dark-primary" />
+          <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-3 text-xs font-semibold text-[var(--btn-primary-ink)]">
+            <CheckCircle2 className="h-4 w-4" strokeWidth={1.7} />
             {toast.message}
           </div>
         )}
 
         {errorBanner && (
-          <div className="rounded-2xl border border-light-error/30 bg-light-error-container px-4 py-3 text-xs font-semibold text-light-on-error-container flex items-center justify-between gap-3">
+          <div className="border border-border-strong border-l-[3px] border-l-ink bg-surface px-4 py-3 text-xs font-semibold text-ink flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.7} />
               {errorBanner}
             </span>
-            <button type="button" onClick={() => setErrorBanner(null)}>
+            <button type="button" onClick={() => setErrorBanner(null)} className="hover:opacity-70">
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Dark Formula & Summary Hero */}
-        <section className="rounded-2xl bg-dark-surface-container-lowest border border-dark-outline-variant/60 p-5 sm:p-6 text-dark-on-surface space-y-4">
+        {/* Formula & Summary Header */}
+        <section className="bg-surface border border-border-strong p-5 sm:p-6 text-ink space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-dark-primary">
-                <Scale className="h-3.5 w-3.5" />
-                Weighted Grading Engine (Java BigDecimal • Bounded [0, 20.00])
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-muted">
+                <Scale className="h-3.5 w-3.5 text-ink" strokeWidth={1.7} />
+                Weighted Grading Engine
               </span>
-              <h2 className="font-headline text-xl font-bold mt-1">
+              <h2 className="font-headline text-xl font-bold mt-1 text-ink">
                 {selectedYear?.startYear}/{selectedYear?.endYear} Academic Structure
               </h2>
             </div>
@@ -638,7 +636,7 @@ export default function SemestersSettingsPage() {
               <select
                 value={selectedYearId ?? ""}
                 onChange={(e) => setSelectedYearId(e.target.value)}
-                className="rounded-2xl border border-dark-outline-variant bg-dark-surface-container px-3 py-2 font-mono text-xs text-dark-on-surface outline-none focus:border-dark-primary"
+                className="border border-border-strong bg-surface px-3 py-2 font-mono text-xs text-ink outline-none"
               >
                 {years.map((y) => (
                   <option key={y.id} value={y.id}>
@@ -649,9 +647,9 @@ export default function SemestersSettingsPage() {
               <button
                 type="button"
                 onClick={() => setShowNewYearForm((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-2xl bg-dark-secondary-container px-3 py-2 text-xs font-semibold text-dark-primary hover:opacity-90"
+                className="inline-flex items-center gap-1 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-3 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 New Year
               </button>
             </div>
@@ -660,64 +658,64 @@ export default function SemestersSettingsPage() {
           {showNewYearForm && (
             <form
               onSubmit={handleCreateYear}
-              className="flex flex-wrap items-center gap-2 rounded-2xl bg-dark-surface-container-low p-3 border border-dark-outline-variant/60"
+              className="flex flex-wrap items-center gap-2 bg-rail p-3 border border-border-strong"
             >
-              <span className="text-xs text-dark-on-surface-variant">Start Year:</span>
+              <span className="text-xs text-muted">Start Year:</span>
               <input
                 type="number"
                 min="2020"
                 max="2040"
                 value={newYearStart}
                 onChange={(e) => setNewYearStart(Number(e.target.value))}
-                className="w-24 rounded-xl border border-dark-outline-variant bg-dark-surface-container px-2.5 py-1.5 font-mono text-xs text-dark-on-surface outline-none"
+                className="w-24 border border-border-strong bg-surface px-2.5 py-1.5 font-mono text-xs text-ink outline-none"
               />
-              <span className="font-mono text-xs text-dark-primary">
+              <span className="font-mono text-xs font-semibold text-ink">
                 → {Number(newYearStart)}/{Number(newYearStart) + 1}
               </span>
               <button
                 type="submit"
-                className="rounded-xl bg-dark-primary px-3.5 py-1.5 text-xs font-semibold text-dark-on-primary"
+                className="border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-3.5 py-1.5 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)]"
               >
                 Create
               </button>
               <button
                 type="button"
                 onClick={() => setShowNewYearForm(false)}
-                className="rounded-xl px-2.5 py-1.5 text-xs text-dark-on-surface-variant hover:text-dark-on-surface"
+                className="border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
               >
                 Cancel
               </button>
             </form>
           )}
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 font-mono text-xs">
-            <div className="rounded-xl bg-dark-surface-container-low p-3">
-              <div className="text-dark-on-surface-variant text-[10px] uppercase">Semesters</div>
-              <div className="text-lg font-bold text-dark-primary tabular-nums mt-0.5">
+          <div className="grid grid-cols-2 md:grid-cols-4 border border-border-strong divide-y md:divide-y-0 md:divide-x divide-hairline font-mono text-xs bg-rail">
+            <div className="p-3">
+              <div className="text-muted text-[10px] uppercase">Semesters</div>
+              <div className="text-lg font-bold text-ink tabular-nums mt-0.5">
                 {semDrafts.length}
               </div>
-              <div className="text-[10px] text-dark-on-surface-variant">Σ {semWeightSum.toFixed(1)}%</div>
+              <div className="text-[10px] text-muted">Σ {semWeightSum.toFixed(1)}%</div>
             </div>
-            <div className="rounded-xl bg-dark-surface-container-low p-3">
-              <div className="text-dark-on-surface-variant text-[10px] uppercase">Exams (S{selectedSemester?.number})</div>
-              <div className="text-lg font-bold text-dark-on-surface tabular-nums mt-0.5">
+            <div className="p-3">
+              <div className="text-muted text-[10px] uppercase">Exams (S{selectedSemester?.number})</div>
+              <div className="text-lg font-bold text-ink tabular-nums mt-0.5">
                 {examDrafts.length}
               </div>
-              <div className="text-[10px] text-dark-primary">{examsWeight}% of Sem GPA</div>
+              <div className="text-[10px] text-ink">{examsWeight}% of Sem GPA</div>
             </div>
-            <div className="rounded-xl bg-dark-surface-container-low p-3">
-              <div className="text-dark-on-surface-variant text-[10px] uppercase">Activities (S{selectedSemester?.number})</div>
-              <div className="text-lg font-bold text-dark-on-surface tabular-nums mt-0.5">
+            <div className="p-3">
+              <div className="text-muted text-[10px] uppercase">Activities (S{selectedSemester?.number})</div>
+              <div className="text-lg font-bold text-ink tabular-nums mt-0.5">
                 {activityDrafts.length}
               </div>
-              <div className="text-[10px] text-dark-primary">{activitiesWeight}% of Sem GPA</div>
+              <div className="text-[10px] text-ink">{activitiesWeight}% of Sem GPA</div>
             </div>
-            <div className="rounded-xl bg-dark-surface-container-low p-3">
-              <div className="text-dark-on-surface-variant text-[10px] uppercase">Active Formula</div>
-              <div className="text-[11px] text-dark-primary mt-1 leading-snug">
+            <div className="p-3">
+              <div className="text-muted text-[10px] uppercase">Active Formula</div>
+              <div className="text-[11px] font-semibold text-ink mt-1 leading-snug">
                 GPA = {examsWeight}%·E + {activitiesWeight}%·IA
               </div>
-              <div className="text-[10px] text-dark-on-surface-variant mt-0.5">
+              <div className="text-[10px] text-muted mt-0.5">
                 Pass ≥ {Number(passingGrade).toFixed(2)}/20
               </div>
             </div>
@@ -725,17 +723,17 @@ export default function SemestersSettingsPage() {
         </section>
 
         {/* Section 1: Semesters per School Year + Weights */}
-        <section className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-5 sm:p-6 space-y-4 shadow-xs">
+        <section className="border border-border-strong bg-surface p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-light-secondary-container text-light-primary">
-                <Calendar className="h-4 w-4" />
+              <span className="flex h-9 w-9 items-center justify-center border border-border-strong bg-rail text-ink">
+                <Calendar className="h-4 w-4" strokeWidth={1.6} />
               </span>
               <div>
-                <h3 className="font-headline text-base font-bold text-light-on-surface">
+                <h3 className="font-headline text-base font-bold text-ink">
                   Semesters per School Year
                 </h3>
-                <p className="text-xs text-light-on-surface-variant">
+                <p className="text-xs text-muted">
                   Minimum 2 semesters (SRS III.20). Each slider sets how much that semester contributes to the Yearly GPA.
                 </p>
               </div>
@@ -749,16 +747,16 @@ export default function SemestersSettingsPage() {
                   setSemDrafts((prev) => balanceWeightsEvenly(prev));
                   setDirtyYear(true);
                 }}
-                className="rounded-xl border border-light-outline-variant px-3 py-1.5 text-xs font-semibold text-light-on-surface hover:bg-light-surface-container-low"
+                className="border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
               >
                 Even Split
               </button>
               <button
                 type="button"
                 onClick={handleAddSemester}
-                className="inline-flex items-center gap-1 rounded-xl bg-light-primary px-3 py-1.5 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container"
+                className="inline-flex items-center gap-1 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 Add Semester
               </button>
               {dirtyYear && (
@@ -766,9 +764,9 @@ export default function SemestersSettingsPage() {
                   type="button"
                   onClick={handleSaveYearWeights}
                   disabled={saving}
-                  className="inline-flex items-center gap-1 rounded-xl bg-dark-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-dark-primary"
+                  className="inline-flex items-center gap-1 border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
                 >
-                  <Save className="h-3.5 w-3.5" />
+                  <Save className="h-3.5 w-3.5" strokeWidth={1.7} />
                   Save Weights
                 </button>
               )}
@@ -800,10 +798,10 @@ export default function SemestersSettingsPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedSemesterId(sem.id)}
-                    className={`rounded-xl px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                       isSelected
-                        ? "bg-light-primary text-light-on-primary"
-                        : "border border-light-outline-variant bg-light-surface text-light-on-surface-variant hover:text-light-on-surface"
+                        ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                        : "border-border-strong bg-surface text-ink hover:bg-subtle"
                     }`}
                   >
                     {isSelected ? "Editing" : "Configure"}
@@ -818,7 +816,7 @@ export default function SemestersSettingsPage() {
                         () => api.deleteSemester(sem.id),
                       )
                     }
-                    className="rounded-xl p-1.5 text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container disabled:opacity-30 disabled:cursor-not-allowed"
+                    className="border border-hairline p-1.5 text-muted hover:border-border-strong hover:text-ink disabled:opacity-30 disabled:cursor-not-allowed"
                     title={
                       semDrafts.length <= 2
                         ? "Minimum 2 semesters required"
@@ -842,10 +840,10 @@ export default function SemestersSettingsPage() {
                   key={sem.id}
                   type="button"
                   onClick={() => setSelectedSemesterId(sem.id)}
-                  className={`rounded-2xl px-4 py-2 text-xs sm:text-sm font-semibold transition-all ${
+                  className={`border px-4 py-2 text-xs sm:text-sm font-semibold transition-colors ${
                     sem.id === selectedSemester?.id
-                      ? "bg-light-primary text-light-on-primary shadow-sm"
-                      : "border border-light-outline-variant bg-light-surface text-light-on-surface-variant hover:text-light-on-surface"
+                      ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                      : "border-border-strong bg-surface text-ink hover:bg-subtle"
                   }`}
                 >
                   Semester {sem.number}
@@ -866,17 +864,17 @@ export default function SemestersSettingsPage() {
 
         {/* Section 2: Semester GPA Split (Exams vs Integrated Activities) */}
         {selectedSemester && (
-          <section className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-5 sm:p-6 space-y-4 shadow-xs">
+          <section className="border border-border-strong bg-surface p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-light-secondary-container text-light-primary">
-                  <Scale className="h-4 w-4" />
+                <span className="flex h-9 w-9 items-center justify-center border border-border-strong bg-rail text-ink">
+                  <Scale className="h-4 w-4" strokeWidth={1.6} />
                 </span>
                 <div>
-                  <h3 className="font-headline text-base font-bold text-light-on-surface">
+                  <h3 className="font-headline text-base font-bold text-ink">
                     Semester {selectedSemester.number} GPA Balance
                   </h3>
-                  <p className="text-xs text-light-on-surface-variant">
+                  <p className="text-xs text-muted">
                     Control how much Exams vs. Integrated Activities weigh in the final Semester GPA (/20).
                   </p>
                 </div>
@@ -899,8 +897,8 @@ export default function SemestersSettingsPage() {
                 maxAllowed={100}
                 onChange={handleActivitiesWeightChange}
               />
-              <div className="rounded-2xl border border-light-outline-variant/70 bg-light-surface-container-low p-3.5 space-y-2">
-                <label className="text-xs font-bold text-light-on-surface">
+              <div className="border border-hairline bg-surface p-3.5 space-y-2">
+                <label className="text-xs font-bold text-ink">
                   Passing Grade (/20)
                 </label>
                 <input
@@ -913,9 +911,9 @@ export default function SemestersSettingsPage() {
                     setPassingGrade(e.target.value);
                     setDirtySem(true);
                   }}
-                  className="w-full rounded-xl border border-light-outline-variant bg-light-surface px-3 py-1.5 font-mono tabular-nums text-sm font-bold text-light-on-surface outline-none focus:border-light-primary"
+                  className="w-full border border-border-strong bg-surface px-3 py-1.5 font-mono tabular-nums text-sm font-bold text-ink outline-none"
                 />
-                <div className="text-[11px] text-light-on-surface-variant">
+                <div className="text-[11px] text-muted">
                   Students below this GPA are flagged At-Risk.
                 </div>
               </div>
@@ -925,17 +923,17 @@ export default function SemestersSettingsPage() {
 
         {/* Section 3: Exams & Sub-Exams */}
         {selectedSemester && (
-          <section className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-5 sm:p-6 space-y-4 shadow-xs">
+          <section className="border border-border-strong bg-surface p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-light-secondary-container text-light-primary">
-                  <BookOpen className="h-4 w-4" />
+                <span className="flex h-9 w-9 items-center justify-center border border-border-strong bg-rail text-ink">
+                  <BookOpen className="h-4 w-4" strokeWidth={1.6} />
                 </span>
                 <div>
-                  <h3 className="font-headline text-base font-bold text-light-on-surface">
+                  <h3 className="font-headline text-base font-bold text-ink">
                     Exams per Semester ({examDrafts.length})
                   </h3>
-                  <p className="text-xs text-light-on-surface-variant">
+                  <p className="text-xs text-muted">
                     Minimum 1 exam (SRS III.22). Expand any exam to customize sub-exams (e.g. Official, Integrated, Lab).
                   </p>
                 </div>
@@ -949,7 +947,7 @@ export default function SemestersSettingsPage() {
                     setExamDrafts((prev) => balanceWeightsEvenly(prev));
                     setDirtySem(true);
                   }}
-                  className="rounded-xl border border-light-outline-variant px-3 py-1.5 text-xs font-semibold text-light-on-surface hover:bg-light-surface-container-low"
+                  className="border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
                 >
                   Even Split
                 </button>
@@ -963,14 +961,14 @@ export default function SemestersSettingsPage() {
                 value={newExamTitle}
                 onChange={(e) => setNewExamTitle(e.target.value)}
                 placeholder={`New exam title (e.g. Exam ${examDrafts.length + 1})`}
-                className="flex-1 min-w-52 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 text-xs text-light-on-surface outline-none focus:border-light-primary"
+                className="flex-1 min-w-52 border border-border-strong bg-surface px-3.5 py-2 text-xs text-ink placeholder:text-muted outline-none"
               />
               <button
                 type="button"
                 onClick={handleAddExam}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-light-primary px-4 py-2 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container"
+                className="inline-flex items-center gap-1.5 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" strokeWidth={2} />
                 Add Exam
               </button>
             </div>
@@ -986,12 +984,12 @@ export default function SemestersSettingsPage() {
                 return (
                   <div
                     key={exam.id}
-                    className="rounded-2xl border border-light-outline-variant bg-light-surface overflow-hidden"
+                    className="border border-border-strong bg-surface overflow-hidden"
                   >
                     <div className="p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <span className="rounded-xl bg-light-secondary-container px-2.5 py-1 font-mono text-[11px] font-bold text-light-on-secondary-container">
+                          <span className="border border-border-strong bg-rail px-2.5 py-1 font-mono text-[11px] font-bold text-ink">
                             E{exam.number}
                           </span>
                           <input
@@ -1006,12 +1004,12 @@ export default function SemestersSettingsPage() {
                               );
                               setDirtySem(true);
                             }}
-                            className="flex-1 min-w-32 rounded-xl border border-light-outline-variant bg-light-surface-container-low px-3 py-1.5 text-xs font-bold text-light-on-surface outline-none focus:border-light-primary"
+                            className="flex-1 min-w-32 border border-hairline bg-surface px-3 py-1.5 text-xs font-bold text-ink outline-none focus:border-border-strong"
                           />
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <div className="flex items-center gap-1 rounded-xl border border-light-outline-variant bg-light-surface-container-low px-2 py-1">
+                          <div className="flex items-center gap-1 border border-border-strong bg-surface px-2 py-1">
                             <input
                               type="number"
                               min="0"
@@ -1024,9 +1022,9 @@ export default function SemestersSettingsPage() {
                                 );
                                 setDirtySem(true);
                               }}
-                              className="w-14 bg-transparent text-right font-mono tabular-nums text-xs font-bold text-light-on-surface outline-none"
+                              className="w-14 bg-transparent text-right font-mono tabular-nums text-xs font-bold text-ink outline-none"
                             />
-                            <span className="text-[11px] font-mono text-light-on-surface-variant">
+                            <span className="text-[11px] font-mono text-muted">
                               %
                             </span>
                           </div>
@@ -1039,9 +1037,9 @@ export default function SemestersSettingsPage() {
                                 [exam.id]: !prev[exam.id],
                               }))
                             }
-                            className="inline-flex items-center gap-1 rounded-xl border border-light-outline-variant px-2.5 py-1 text-[11px] font-semibold text-light-on-surface-variant hover:text-light-on-surface"
+                            className="inline-flex items-center gap-1 border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-subtle"
                           >
-                            <Layers className="h-3 w-3 text-light-primary" />
+                            <Layers className="h-3 w-3 text-ink" />
                             {exam.subExams.length} sub
                             {isOpen ? (
                               <ChevronUp className="h-3 w-3" />
@@ -1066,7 +1064,7 @@ export default function SemestersSettingsPage() {
                                 () => api.deleteExam(exam.id),
                               )
                             }
-                            className="rounded-xl p-1.5 text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="border border-hairline p-1.5 text-muted hover:border-border-strong hover:text-ink disabled:opacity-30 disabled:cursor-not-allowed"
                             title={
                               examDrafts.length <= 1
                                 ? "Minimum 1 exam per semester"
@@ -1091,9 +1089,9 @@ export default function SemestersSettingsPage() {
                             );
                             setDirtySem(true);
                           }}
-                          className="flex-1 h-2 accent-light-primary cursor-pointer"
+                          className="flex-1 cursor-pointer"
                         />
-                        <span className="text-[10px] font-mono tabular-nums text-light-on-surface-variant w-24 text-right">
+                        <span className="text-[10px] font-mono tabular-nums text-muted w-24 text-right">
                           {round2(Math.max(0, 100 - othersSum - exam.weight)) > 0
                             ? `+${round2(100 - othersSum - exam.weight)}% free`
                             : "capped 100%"}
@@ -1103,9 +1101,9 @@ export default function SemestersSettingsPage() {
 
                     {/* Sub-Exams Drawer */}
                     {isOpen && (
-                      <div className="border-t border-light-outline-variant/60 bg-light-surface-container-low/60 p-4 space-y-3">
+                      <div className="border-t border-border-strong bg-rail p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant">
+                          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-muted">
                             Sub-Exams inside {exam.title}
                           </span>
                           <div className="flex items-center gap-2">
@@ -1125,7 +1123,7 @@ export default function SemestersSettingsPage() {
                                 );
                                 setDirtySem(true);
                               }}
-                              className="rounded-xl border border-light-outline-variant bg-light-surface px-2.5 py-1 text-[11px] font-semibold text-light-on-surface hover:bg-light-surface-container"
+                              className="border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-subtle"
                             >
                               Even Split
                             </button>
@@ -1140,7 +1138,7 @@ export default function SemestersSettingsPage() {
                             return (
                               <div
                                 key={sub.id}
-                                className="rounded-xl border border-light-outline-variant/70 bg-light-surface p-3 space-y-2"
+                                className="border border-hairline bg-surface p-3 space-y-2"
                               >
                                 <div className="flex items-center gap-2">
                                   <input
@@ -1162,9 +1160,9 @@ export default function SemestersSettingsPage() {
                                       );
                                       setDirtySem(true);
                                     }}
-                                    className="flex-1 min-w-0 rounded-lg border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1 text-xs font-semibold text-light-on-surface outline-none focus:border-light-primary"
+                                    className="flex-1 min-w-0 border border-hairline bg-surface px-2.5 py-1 text-xs font-semibold text-ink outline-none focus:border-border-strong"
                                   />
-                                  <div className="flex items-center gap-1 text-[11px] font-mono text-light-on-surface-variant shrink-0">
+                                  <div className="flex items-center gap-1 text-[11px] font-mono text-muted shrink-0">
                                     <span>/</span>
                                     <input
                                       type="number"
@@ -1193,7 +1191,7 @@ export default function SemestersSettingsPage() {
                                         );
                                         setDirtySem(true);
                                       }}
-                                      className="w-11 rounded-lg border border-light-outline-variant bg-light-surface-container-low px-1 py-0.5 text-center font-bold text-light-on-surface outline-none"
+                                      className="w-11 border border-border-strong bg-surface px-1 py-0.5 text-center font-bold text-ink outline-none"
                                     />
                                   </div>
                                   <button
@@ -1209,7 +1207,7 @@ export default function SemestersSettingsPage() {
                                         () => api.deleteSubExam(sub.id),
                                       )
                                     }
-                                    className="rounded-lg p-1 text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container disabled:opacity-30"
+                                    className="border border-hairline p-1 text-muted hover:border-border-strong hover:text-ink disabled:opacity-30"
                                   >
                                     <Trash2 className="h-3 w-3" />
                                   </button>
@@ -1239,9 +1237,9 @@ export default function SemestersSettingsPage() {
                                       );
                                       setDirtySem(true);
                                     }}
-                                    className="flex-1 h-1.5 accent-light-primary cursor-pointer"
+                                    className="flex-1 cursor-pointer"
                                   />
-                                  <span className="font-mono tabular-nums text-[11px] font-bold text-light-on-surface w-12 text-right">
+                                  <span className="font-mono tabular-nums text-[11px] font-bold text-ink w-12 text-right">
                                     {Number(sub.weight).toFixed(1)}%
                                   </span>
                                   <span className="sr-only">{subOthers}</span>
@@ -1262,12 +1260,12 @@ export default function SemestersSettingsPage() {
                               }))
                             }
                             placeholder="Add sub-exam (e.g. Lab Work, Quiz)"
-                            className="flex-1 min-w-44 rounded-xl border border-light-outline-variant bg-light-surface px-3 py-1.5 text-xs outline-none focus:border-light-primary"
+                            className="flex-1 min-w-44 border border-border-strong bg-surface px-3 py-1.5 text-xs text-ink placeholder:text-muted outline-none"
                           />
                           <button
                             type="button"
                             onClick={() => handleAddSubExam(exam.id)}
-                            className="inline-flex items-center gap-1 rounded-xl border border-light-primary/40 bg-light-secondary-container/60 px-3 py-1.5 text-xs font-semibold text-light-on-secondary-container hover:bg-light-secondary-container"
+                            className="inline-flex items-center gap-1 border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             Add Sub-Exam
@@ -1284,17 +1282,17 @@ export default function SemestersSettingsPage() {
 
         {/* Section 4: Integrated Activities */}
         {selectedSemester && (
-          <section className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-5 sm:p-6 space-y-4 shadow-xs">
+          <section className="border border-border-strong bg-surface p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-light-secondary-container text-light-primary">
-                  <Activity className="h-4 w-4" />
+                <span className="flex h-9 w-9 items-center justify-center border border-border-strong bg-rail text-ink">
+                  <Activity className="h-4 w-4" strokeWidth={1.6} />
                 </span>
                 <div>
-                  <h3 className="font-headline text-base font-bold text-light-on-surface">
+                  <h3 className="font-headline text-base font-bold text-ink">
                     Integrated Activities ({activityDrafts.length})
                   </h3>
-                  <p className="text-xs text-light-on-surface-variant">
+                  <p className="text-xs text-muted">
                     Direct (+) rewards higher scores; Inverse (−) penalizes infractions/absences relative to the class maximum.
                   </p>
                 </div>
@@ -1308,7 +1306,7 @@ export default function SemestersSettingsPage() {
                     setActivityDrafts((prev) => balanceWeightsEvenly(prev));
                     setDirtySem(true);
                   }}
-                  className="rounded-xl border border-light-outline-variant px-3 py-1.5 text-xs font-semibold text-light-on-surface hover:bg-light-surface-container-low"
+                  className="border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
                 >
                   Even Split
                 </button>
@@ -1317,11 +1315,11 @@ export default function SemestersSettingsPage() {
 
             {/* Add Existing or New Activity */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              <div className="flex items-center gap-2 rounded-2xl border border-light-outline-variant/70 bg-light-surface-container-low p-2.5">
+              <div className="flex items-center gap-2 border border-hairline bg-rail p-2.5">
                 <select
                   value={selectedActivityTypeId}
                   onChange={(e) => setSelectedActivityTypeId(e.target.value)}
-                  className="flex-1 rounded-xl border border-light-outline-variant bg-light-surface px-3 py-1.5 text-xs font-medium outline-none"
+                  className="flex-1 border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink outline-none"
                 >
                   {activityTypes.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -1332,27 +1330,26 @@ export default function SemestersSettingsPage() {
                 <button
                   type="button"
                   onClick={handleAddActivity}
-                  className="inline-flex items-center gap-1 rounded-xl bg-light-primary px-3 py-1.5 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container shrink-0"
+                  className="inline-flex items-center gap-1 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] shrink-0"
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                   Add
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-light-outline-variant/70 bg-light-surface-container-low p-2.5">
+              <div className="flex flex-wrap items-center gap-2 border border-hairline bg-rail p-2.5">
                 <input
                   type="text"
                   value={newActivityTypeName}
                   onChange={(e) => setNewActivityTypeName(e.target.value)}
                   placeholder="Or create custom (e.g. Homework)"
-                  className="flex-1 min-w-36 rounded-xl border border-light-outline-variant bg-light-surface px-3 py-1.5 text-xs outline-none focus:border-light-primary"
+                  className="flex-1 min-w-36 border border-border-strong bg-surface px-3 py-1.5 text-xs text-ink placeholder:text-muted outline-none"
                 />
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-light-on-surface-variant cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink cursor-pointer">
                   <input
                     type="checkbox"
                     checked={newActivityTypeInverse}
                     onChange={(e) => setNewActivityTypeInverse(e.target.checked)}
-                    className="rounded border-light-outline-variant accent-light-primary"
                   />
                   Inverse
                 </label>
@@ -1360,7 +1357,7 @@ export default function SemestersSettingsPage() {
                   type="button"
                   onClick={handleCreateActivityType}
                   disabled={!newActivityTypeName.trim()}
-                  className="inline-flex items-center gap-1 rounded-xl border border-light-primary/40 bg-light-secondary-container/70 px-3 py-1.5 text-xs font-semibold text-light-on-secondary-container disabled:opacity-40"
+                  className="inline-flex items-center gap-1 border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-subtle disabled:opacity-40"
                 >
                   Create &amp; Add
                 </button>
@@ -1379,7 +1376,6 @@ export default function SemestersSettingsPage() {
                     sublabel={`${act.inverseScoring ? "Inverse penalty (−)" : "Direct reward (+)"} • Max /${act.maxScore}${act.gradeCount > 0 ? ` • ${act.gradeCount} grade(s)` : ""}`}
                     value={act.weight}
                     maxAllowed={Math.max(0, 100 - others)}
-                    accent={act.inverseScoring ? "amber" : "emerald"}
                     onChange={(val) => {
                       setActivityDrafts((prev) =>
                         clampSyncedWeights(prev, act.id, val),
@@ -1399,10 +1395,10 @@ export default function SemestersSettingsPage() {
                         );
                         setDirtySem(true);
                       }}
-                      className={`rounded-xl px-2 py-1 text-[10px] font-bold ${
+                      className={`border px-2 py-1 text-[10px] font-bold font-mono ${
                         act.inverseScoring
-                          ? "border border-border-strong bg-rail text-ink"
-                          : "bg-light-secondary-container text-light-on-secondary-container"
+                          ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                          : "border-border-strong bg-surface text-ink hover:bg-subtle"
                       }`}
                       title="Toggle Direct vs Inverse scoring"
                     >
@@ -1410,7 +1406,7 @@ export default function SemestersSettingsPage() {
                     </button>
 
                     <div className="flex items-center gap-0.5 text-[11px] font-mono">
-                      <span className="text-light-on-surface-variant">/</span>
+                      <span className="text-muted">/</span>
                       <input
                         type="number"
                         min="1"
@@ -1429,7 +1425,7 @@ export default function SemestersSettingsPage() {
                           );
                           setDirtySem(true);
                         }}
-                        className="w-10 rounded-lg border border-light-outline-variant bg-light-surface px-1 py-0.5 text-center font-bold outline-none"
+                        className="w-10 border border-border-strong bg-surface px-1 py-0.5 text-center font-bold text-ink outline-none"
                       />
                     </div>
 
@@ -1445,7 +1441,7 @@ export default function SemestersSettingsPage() {
                           () => api.deleteActivity(act.id),
                         )
                       }
-                      className="rounded-xl p-1.5 text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container"
+                      className="border border-hairline p-1.5 text-muted hover:border-border-strong hover:text-ink"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1459,9 +1455,9 @@ export default function SemestersSettingsPage() {
                 type="button"
                 disabled={saving}
                 onClick={handleSaveSemesterStructure}
-                className="inline-flex items-center gap-2 rounded-2xl bg-light-primary px-6 py-2.5 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container shadow-sm disabled:opacity-50"
+                className="inline-flex items-center gap-2 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-6 py-2.5 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-40"
               >
-                <Save className="h-4 w-4" />
+                <Save className="h-4 w-4" strokeWidth={1.7} />
                 {saving ? "Saving..." : `Save Semester ${selectedSemester.number} Structure`}
               </button>
             </div>
@@ -1473,34 +1469,34 @@ export default function SemestersSettingsPage() {
       {conflictModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/50"
             onClick={() => setConflictModal(null)}
           />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-light-outline-variant bg-light-surface p-6 shadow-2xl space-y-4">
+          <div className="relative z-10 w-full max-w-md border border-border-strong bg-surface p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-light-error-container text-light-error">
-                <AlertTriangle className="h-5 w-5" />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center border border-border-strong bg-rail text-ink">
+                <AlertTriangle className="h-5 w-5" strokeWidth={1.7} />
               </span>
               <div>
-                <h3 className="font-headline text-base font-bold text-light-on-surface">
+                <h3 className="font-headline text-base font-bold text-ink">
                   Grades Still Exist
                 </h3>
-                <p className="text-xs text-light-on-surface-variant mt-1">
+                <p className="text-xs text-muted mt-1">
                   {conflictModal.message}
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-light-on-surface-variant rounded-xl bg-light-surface-container-low p-3">
+            <p className="text-xs text-muted border border-hairline bg-rail p-3">
               To protect student records, deletion is blocked until those grades are removed. You can clear them and delete{" "}
-              <strong className="text-light-on-surface">{conflictModal.label}</strong> now.
+              <strong className="text-ink">{conflictModal.label}</strong> now.
             </p>
 
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConflictModal(null)}
-                className="rounded-2xl border border-light-outline-variant px-4 py-2 text-xs font-semibold text-light-on-surface"
+                className="border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle"
               >
                 Cancel
               </button>
@@ -1508,7 +1504,7 @@ export default function SemestersSettingsPage() {
                 type="button"
                 disabled={saving}
                 onClick={handleClearAndRetryDelete}
-                className="rounded-2xl bg-light-error px-4 py-2 text-xs font-semibold text-light-on-error hover:opacity-90 disabled:opacity-50"
+                className="border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-40"
               >
                 Clear Grades &amp; Delete
               </button>

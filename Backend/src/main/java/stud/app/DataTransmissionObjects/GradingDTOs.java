@@ -68,6 +68,8 @@ public final class GradingDTOs {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class ClassStatisticsDTO {
+        private Long schoolYearId;
+        private String schoolYearLabel;
         private Long classId;
         private String className;
         private Long semesterId;
@@ -91,6 +93,7 @@ public final class GradingDTOs {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class GradeUpsertRequest {
+        private Long schoolYearId;
         private Long studentId;
         private Long assessmentId;
         private BigDecimal value;
@@ -106,6 +109,7 @@ public final class GradingDTOs {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class BulkGradeSaveRequest {
+        private Long schoolYearId;
         private List<GradeUpsertRequest> grades;
     }
 
@@ -144,6 +148,8 @@ public final class GradingDTOs {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class StudentProfileDTO {
+        private Long schoolYearId;
+        private String schoolYearLabel;
         private StudentDTO student;
         private Long currentSemesterId;
         private SemesterPerformanceDTO currentSemester;

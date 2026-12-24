@@ -16,8 +16,8 @@ public class ClassController {
     private final ClassEntityService classService;
 
     @GetMapping
-    public List<ClassDTO> list() {
-        return classService.getAll();
+    public List<ClassDTO> list(@RequestParam(required = false) Long schoolYearId) {
+        return classService.getAll(schoolYearId);
     }
 
     @PostMapping
@@ -33,7 +33,7 @@ public class ClassController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        classService.delete(id);
+    public void delete(@PathVariable Long id, @RequestParam(required = false) Long schoolYearId) {
+        classService.delete(id, schoolYearId);
     }
 }

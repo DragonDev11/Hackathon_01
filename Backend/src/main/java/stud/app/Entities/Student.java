@@ -12,7 +12,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "students")
+@Table(
+    name = "students",
+    uniqueConstraints = @UniqueConstraint(columnNames = {"school_year_id", "massar_code"}),
+    indexes = {
+        @Index(name = "idx_students_school_year", columnList = "school_year_id"),
+        @Index(name = "idx_students_class_id", columnList = "class_id")
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -24,7 +31,7 @@ public class Student {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "massar_code", nullable = false, unique = true, length = 20)
+    @Column(name = "massar_code", nullable = false, length = 20)
     private String massarCode;
 
     @Column(name = "family_name", nullable = false, length = 50)
@@ -54,6 +61,10 @@ public class Student {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "class_id", nullable = false)
     private ClassEntity studentClass;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "school_year_id", nullable = false)
+    private SchoolYear schoolYear;
 
     @Builder.Default
     @OneToMany(mappedBy = "student", cascade = CascadeType.ALL, orphanRemoval = true)

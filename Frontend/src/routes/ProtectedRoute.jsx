@@ -7,9 +7,9 @@ export default function ProtectedRoute({ children }) {
 
   if (isCheckingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="flex items-center gap-3 text-slate-600 text-sm font-medium">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
+      <div className="min-h-screen flex items-center justify-center bg-canvas text-ink">
+        <div className="flex items-center gap-3 text-muted text-sm font-medium">
+          <span className="h-5 w-5 animate-spin border-2 border-border-strong border-t-transparent" />
           Verifying teacher session...
         </div>
       </div>

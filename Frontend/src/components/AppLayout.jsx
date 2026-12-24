@@ -57,7 +57,7 @@ function NoqtaEmblem() {
       <line x1="4" y1="4" x2="28" y2="28" stroke="currentColor" strokeWidth="1" />
       <line x1="28" y1="4" x2="4" y2="28" stroke="currentColor" strokeWidth="1" />
       <rect x="10" y="10" width="12" height="12" fill="var(--bg-rail)" stroke="currentColor" strokeWidth="1.25" />
-      <rect x="14" y="14" width="4" height="4" fill="var(--accent)" />
+      <rect x="14" y="14" width="4" height="4" fill="currentColor" />
     </svg>
   );
 }
@@ -69,6 +69,10 @@ export default function AppLayout({
 }) {
   const { user, logout } = useAuth() || {};
   const {
+    years,
+    selectedYearId,
+    setSelectedYearId,
+    selectedYear,
     classList,
     selectedClassId,
     setSelectedClassId,
@@ -77,7 +81,6 @@ export default function AppLayout({
     selectedSemesterId,
     setSelectedSemesterId,
     selectedSemester,
-    selectedYear,
   } = useClassData();
   const { isDark, toggleTheme } = useTheme();
 
@@ -85,6 +88,7 @@ export default function AppLayout({
   const navigate = useNavigate();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [yearMenuOpen, setYearMenuOpen] = useState(false);
   const [classMenuOpen, setClassMenuOpen] = useState(false);
   const [semMenuOpen, setSemMenuOpen] = useState(false);
   const [slotActions, setSlotActions] = useState(null);
@@ -111,6 +115,7 @@ export default function AppLayout({
 
   useEffect(() => {
     setSidebarOpen(false);
+    setYearMenuOpen(false);
     setClassMenuOpen(false);
     setSemMenuOpen(false);
   }, [location.pathname]);
@@ -178,7 +183,7 @@ export default function AppLayout({
                 className={({ isActive }) =>
                   `flex items-center gap-2.5 px-4 py-2.5 text-[13px] transition-colors ${
                     isActive
-                      ? "relative z-10 -mr-px bg-surface text-ink font-semibold border-y border-r border-border-strong border-l-[3px] border-l-accent pl-[13px]"
+                      ? "relative z-10 -mr-px bg-surface text-ink font-semibold border-y border-r border-border-strong border-l-[3px] border-l-ink pl-[13px]"
                       : "text-muted hover:text-ink hover:bg-subtle border-y border-transparent border-l-[3px] border-l-transparent pl-[13px]"
                   }`
                 }
@@ -200,7 +205,7 @@ export default function AppLayout({
           >
             <span className="inline-flex items-center gap-2">
               {isDark ? (
-                <Sun className="h-3.5 w-3.5 text-accent" />
+                <Sun className="h-3.5 w-3.5 text-ink" />
               ) : (
                 <Moon className="h-3.5 w-3.5 text-ink" />
               )}
@@ -212,12 +217,12 @@ export default function AppLayout({
           </button>
 
           <div
-            className={`flex items-center justify-between gap-2 border p-2.5 bg-surface ${
-              isProfileActive ? "border-accent" : "border-border-strong"
+            className={`flex items-center justify-between gap-2 border border-border-strong p-2.5 bg-surface ${
+              isProfileActive ? "border-l-[3px] border-l-ink pl-[7px]" : ""
             }`}
           >
             <Link to="/profile" className="min-w-0 flex-1 group">
-              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink truncate group-hover:text-accent transition-colors">
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink truncate group-hover:underline transition-colors">
                 <span className="font-mono text-[10px] font-bold px-1 border border-border-strong bg-rail text-ink shrink-0">
                   {initials}
                 </span>
@@ -260,19 +265,82 @@ export default function AppLayout({
                 {pageTitle}
               </h1>
 
-              {/* Class & Semester Switchers on second row like reference */}
+              {/* School Year, Class & Semester Switchers */}
               <div className="flex flex-wrap items-center gap-2">
+                {years.length > 0 && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setYearMenuOpen((v) => !v);
+                        setClassMenuOpen(false);
+                        setSemMenuOpen(false);
+                      }}
+                      aria-label="Select school year"
+                      className="inline-flex items-center gap-2 border border-border-strong bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink hover:bg-subtle transition-colors"
+                    >
+                      <span className="font-mono tabular-nums">
+                        {selectedYear
+                          ? `${selectedYear.startYear}/${selectedYear.endYear}`
+                          : "Year"}
+                      </span>
+                      <ChevronDown className="h-3.5 w-3.5 text-muted" />
+                    </button>
+
+                    {yearMenuOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-10"
+                          onClick={() => setYearMenuOpen(false)}
+                        />
+                        <div className="absolute left-0 mt-1 z-20 w-44 max-h-72 overflow-y-auto border border-border-strong bg-surface">
+                          {years.map((yr) => (
+                            <button
+                              key={yr.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedYearId(yr.id);
+                                setYearMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 text-xs border-b border-hairline transition-colors ${
+                                yr.id === selectedYearId
+                                  ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)] font-semibold"
+                                  : "text-ink hover:bg-subtle"
+                              }`}
+                            >
+                              <span className="font-mono tabular-nums">
+                                {yr.startYear}/{yr.endYear}
+                              </span>
+                              <span className="font-mono text-[10px] opacity-80">
+                                {(yr.semesters || []).length}S
+                              </span>
+                            </button>
+                          ))}
+                          <Link
+                            to="/semesters"
+                            onClick={() => setYearMenuOpen(false)}
+                            className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold text-ink hover:bg-subtle"
+                          >
+                            <SlidersHorizontal className="h-3 w-3" />
+                            Manage Years
+                          </Link>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
                 {classList.length > 0 ? (
                   <div className="relative">
                     <button
                       type="button"
                       onClick={() => {
                         setClassMenuOpen((v) => !v);
+                        setYearMenuOpen(false);
                         setSemMenuOpen(false);
                       }}
                       className="inline-flex items-center gap-2 border border-border-strong bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink hover:bg-subtle transition-colors"
                     >
-                      <span className="h-1.5 w-1.5 bg-accent shrink-0" />
                       <span className="font-mono">{selectedClass?.name}</span>
                       <span className="font-mono tabular-nums text-muted font-normal">
                         ({selectedClass?.studentCount ?? 0})
@@ -314,7 +382,7 @@ export default function AppLayout({
                 ) : (
                   <Link
                     to="/import-export"
-                    className="inline-flex items-center gap-1.5 border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-accent hover:bg-subtle"
+                    className="inline-flex items-center gap-1.5 border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-subtle"
                   >
                     + Import Classes
                   </Link>
@@ -326,6 +394,7 @@ export default function AppLayout({
                       type="button"
                       onClick={() => {
                         setSemMenuOpen((v) => !v);
+                        setYearMenuOpen(false);
                         setClassMenuOpen(false);
                       }}
                       className="inline-flex items-center gap-1.5 border border-border-strong bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink hover:bg-subtle transition-colors"
@@ -369,7 +438,7 @@ export default function AppLayout({
                           <Link
                             to="/semesters"
                             onClick={() => setSemMenuOpen(false)}
-                            className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold text-accent hover:bg-subtle"
+                            className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold text-ink hover:bg-subtle"
                           >
                             <SlidersHorizontal className="h-3 w-3" />
                             Configure Semesters
@@ -394,6 +463,8 @@ export default function AppLayout({
           {children || (
             <Outlet
               context={{
+                selectedYearId,
+                selectedYear,
                 selectedClassId,
                 selectedClass,
                 selectedSemesterId,

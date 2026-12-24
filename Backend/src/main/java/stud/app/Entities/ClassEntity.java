@@ -10,7 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "classes")
+@Table(
+    name = "classes",
+    uniqueConstraints = @UniqueConstraint(columnNames = {"school_year_id", "name"}),
+    indexes = @Index(name = "idx_classes_school_year", columnList = "school_year_id")
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -47,4 +51,8 @@ public class ClassEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "school_id")
     private School school;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "school_year_id", nullable = false)
+    private SchoolYear schoolYear;
 }

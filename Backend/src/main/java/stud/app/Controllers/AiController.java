@@ -15,8 +15,8 @@ public class AiController {
     private final GeminiAiService geminiAiService;
 
     @GetMapping("/status")
-    public AiStatusResponse status() {
-        return geminiAiService.getStatus();
+    public AiStatusResponse status(@RequestParam(required = false) Long schoolYearId) {
+        return geminiAiService.getStatus(schoolYearId);
     }
 
     @PostMapping("/chat")

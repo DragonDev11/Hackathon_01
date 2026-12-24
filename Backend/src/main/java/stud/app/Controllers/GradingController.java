@@ -25,15 +25,20 @@ public class GradingController {
     }
 
     @GetMapping("/classes/{classId}/semesters/{semesterId}/statistics")
-    public ClassStatisticsDTO getClassStatistics(@PathVariable Long classId, @PathVariable Long semesterId) {
-        return gradingService.computeClassStatistics(classId, semesterId);
+    public ClassStatisticsDTO getClassStatistics(
+        @PathVariable Long classId,
+        @PathVariable Long semesterId,
+        @RequestParam(required = false) Long schoolYearId
+    ) {
+        return gradingService.computeClassStatistics(classId, semesterId, schoolYearId);
     }
 
     @GetMapping("/students/{studentId}/profile")
     public StudentProfileDTO getStudentProfile(
         @PathVariable Long studentId,
-        @RequestParam(required = false) Long semesterId
+        @RequestParam(required = false) Long semesterId,
+        @RequestParam(required = false) Long schoolYearId
     ) {
-        return gradingService.getStudentProfile(studentId, semesterId);
+        return gradingService.getStudentProfile(studentId, semesterId, schoolYearId);
     }
 }

@@ -127,18 +127,14 @@ export default function ResetPasswordPage() {
           aria-hidden="true"
           className="absolute inset-0 bg-geometric-grid pointer-events-none"
         />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-emerald-ambient pointer-events-none"
-        />
 
         {/* Brand Header */}
         <header className="relative z-10 flex flex-wrap items-center gap-gutter-md">
           <div className="flex items-center gap-gutter-sm">
-            <div className="w-9 h-9 rounded-md bg-dark-secondary-container border border-dark-outline-variant flex items-center justify-center text-dark-primary">
-              <GraduationCap className="w-5 h-5" aria-hidden="true" />
+            <div className="w-9 h-9 border border-border-strong bg-surface flex items-center justify-center text-ink">
+              <GraduationCap className="w-5 h-5" aria-hidden="true" strokeWidth={1.6} />
             </div>
-            <span className="font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-title-lg font-bold text-dark-on-surface tracking-tight">
+            <span className="font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-title-lg font-bold text-ink tracking-tight">
               Noqta
             </span>
           </div>

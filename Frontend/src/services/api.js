@@ -47,8 +47,13 @@ export const api = {
     request('/auth/onboarding', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
-  getProfile: (professorId) =>
-    request(`/auth/profile${professorId ? `?professorId=${professorId}` : ''}`),
+  getProfile: (professorId, schoolYearId) => {
+    const q = new URLSearchParams()
+    if (professorId) q.set('professorId', professorId)
+    if (schoolYearId) q.set('schoolYearId', schoolYearId)
+    const qs = q.toString()
+    return request(`/auth/profile${qs ? `?${qs}` : ''}`)
+  },
   updateProfile: (professorId, payload) =>
     request(`/auth/professors/${professorId}/profile`, {
       method: 'PUT',
@@ -75,27 +80,39 @@ export const api = {
   updateSchool: (id, payload) =>
     request(`/schools/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteSchool: (id) => request(`/schools/${id}`, { method: 'DELETE' }),
-  listClasses: () => request('/classes'),
+  listClasses: (schoolYearId, options = {}) => {
+    const q = new URLSearchParams()
+    if (schoolYearId) q.set('schoolYearId', schoolYearId)
+    const qs = q.toString()
+    return request(`/classes${qs ? `?${qs}` : ''}`, options)
+  },
   createClass: (payload) =>
     request('/classes', { method: 'POST', body: JSON.stringify(payload) }),
   updateClass: (id, payload) =>
     request(`/classes/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
-  deleteClass: (id) => request(`/classes/${id}`, { method: 'DELETE' }),
+  deleteClass: (id, schoolYearId) => {
+    const qs = schoolYearId ? `?schoolYearId=${schoolYearId}` : ''
+    return request(`/classes/${id}${qs}`, { method: 'DELETE' })
+  },
 
   // Students
-  listStudents: (params = {}) => {
+  listStudents: (params = {}, options = {}) => {
     const query = new URLSearchParams()
+    if (params.schoolYearId) query.set('schoolYearId', params.schoolYearId)
     if (params.classId) query.set('classId', params.classId)
     if (params.includeArchived) query.set('includeArchived', 'true')
     if (params.search) query.set('search', params.search)
     const qs = query.toString()
-    return request(`/students${qs ? `?${qs}` : ''}`)
+    return request(`/students${qs ? `?${qs}` : ''}`, options)
   },
   getStudentById: (id) => request(`/students/${id}`),
-  getStudentProfile: (studentId, semesterId) =>
-    request(
-      `/grading/students/${studentId}/profile${semesterId ? `?semesterId=${semesterId}` : ''}`,
-    ),
+  getStudentProfile: (studentId, semesterId, schoolYearId, options = {}) => {
+    const q = new URLSearchParams()
+    if (semesterId) q.set('semesterId', semesterId)
+    if (schoolYearId) q.set('schoolYearId', schoolYearId)
+    const qs = q.toString()
+    return request(`/grading/students/${studentId}/profile${qs ? `?${qs}` : ''}`, options)
+  },
   createStudent: (payload) =>
     request('/students', { method: 'POST', body: JSON.stringify(payload) }),
   updateStudent: (id, payload) =>
@@ -172,15 +189,26 @@ export const api = {
   deleteActivity: (activityId) =>
     request(`/academic/activities/${activityId}`, { method: 'DELETE' }),
 
-  listGradesForClass: (classId) => request(`/academic/classes/${classId}/grades`),
-  listGradesForStudent: (studentId) =>
-    request(`/academic/students/${studentId}/grades`),
+  listGradesForClass: (classId, schoolYearId, semesterId, options = {}) => {
+    const q = new URLSearchParams()
+    if (schoolYearId) q.set('schoolYearId', schoolYearId)
+    if (semesterId) q.set('semesterId', semesterId)
+    const qs = q.toString()
+    return request(`/academic/classes/${classId}/grades${qs ? `?${qs}` : ''}`, options)
+  },
+  listGradesForStudent: (studentId, schoolYearId, semesterId, options = {}) => {
+    const q = new URLSearchParams()
+    if (schoolYearId) q.set('schoolYearId', schoolYearId)
+    if (semesterId) q.set('semesterId', semesterId)
+    const qs = q.toString()
+    return request(`/academic/students/${studentId}/grades${qs ? `?${qs}` : ''}`, options)
+  },
   upsertGrade: (payload) =>
     request('/academic/grades', { method: 'PUT', body: JSON.stringify(payload) }),
-  saveGradesBulk: (grades) =>
+  saveGradesBulk: (grades, schoolYearId) =>
     request('/academic/grades/bulk', {
       method: 'PUT',
-      body: JSON.stringify({ grades }),
+      body: JSON.stringify({ schoolYearId: schoolYearId || null, grades }),
     }),
   deleteGrade: (gradeId) =>
     request(`/academic/grades/${gradeId}`, { method: 'DELETE' }),
@@ -191,30 +219,49 @@ export const api = {
   getGradingConfig: () => request('/grading/config'),
   updateGradingConfig: (payload) =>
     request('/grading/config', { method: 'PUT', body: JSON.stringify(payload) }),
-  getClassStatistics: (classId, semesterId) =>
-    request(`/grading/classes/${classId}/semesters/${semesterId}/statistics`),
+  getClassStatistics: (classId, semesterId, schoolYearId, options = {}) => {
+    const q = new URLSearchParams()
+    if (schoolYearId) q.set('schoolYearId', schoolYearId)
+    const qs = q.toString()
+    return request(
+      `/grading/classes/${classId}/semesters/${semesterId}/statistics${qs ? `?${qs}` : ''}`,
+      options,
+    )
+  },
 
-  // Live Gemini AI Assistant (full DB snapshot injected server-side)
-  getAiStatus: () => request('/ai/status'),
+  // Live Gemini AI Assistant (year-scoped DB snapshot injected server-side)
+  getAiStatus: (schoolYearId, options = {}) => {
+    const qs = schoolYearId ? `?schoolYearId=${schoolYearId}` : ''
+    return request(`/ai/status${qs}`, options)
+  },
   sendAiChat: (payload) =>
     request('/ai/chat', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Massar Excel import/export (Python ExcelSystem via Spring Boot)
-  previewExcelImport: (file) => {
+  previewExcelImport: (file, schoolYearId) => {
     const formData = new FormData()
     formData.append('file', file)
-    return request('/excel/import/preview', { method: 'POST', body: formData })
+    const qs = schoolYearId ? `?schoolYearId=${schoolYearId}` : ''
+    return request(`/excel/import/preview${qs}`, { method: 'POST', body: formData })
   },
-  confirmExcelImport: (parsedPayload) =>
-    request('/excel/import/confirm', {
+  confirmExcelImport: (parsedPayload, schoolYearId) => {
+    const qs = schoolYearId ? `?schoolYearId=${schoolYearId}` : ''
+    return request(`/excel/import/confirm${qs}`, {
       method: 'POST',
-      body: JSON.stringify(parsedPayload),
-    }),
-  exportExcelUrl: (classId, semesterId) =>
-    `${API_BASE}/excel/export/classes/${classId}/semesters/${semesterId}`,
-  downloadExportExcel: async (classId, semesterId) => {
+      body: JSON.stringify({
+        ...parsedPayload,
+        schoolYearId: schoolYearId ?? parsedPayload?.schoolYearId ?? null,
+      }),
+    })
+  },
+  exportExcelUrl: (classId, semesterId, schoolYearId) => {
+    const qs = schoolYearId ? `?schoolYearId=${schoolYearId}` : ''
+    return `${API_BASE}/excel/export/classes/${classId}/semesters/${semesterId}${qs}`
+  },
+  downloadExportExcel: async (classId, semesterId, schoolYearId) => {
+    const qs = schoolYearId ? `?schoolYearId=${schoolYearId}` : ''
     const response = await fetch(
-      `${API_BASE}/excel/export/classes/${classId}/semesters/${semesterId}`,
+      `${API_BASE}/excel/export/classes/${classId}/semesters/${semesterId}${qs}`,
     )
     if (!response.ok) {
       let message = `Export failed (HTTP ${response.status})`

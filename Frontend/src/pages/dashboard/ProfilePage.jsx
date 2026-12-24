@@ -89,8 +89,14 @@ export default function ProfilePage() {
   const outlet = useOutletContext() || {};
   const setHeaderActions = outlet.setHeaderActions;
   const { user, professorProfile, refreshProfile, logout } = useAuth() || {};
-  const { classes, gradingConfig, refreshAcademic, refreshClasses } =
-    useClassData();
+  const {
+    selectedYearId,
+    selectedYearLabel,
+    classes,
+    gradingConfig,
+    refreshAcademic,
+    refreshClasses,
+  } = useClassData();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState("profile");
@@ -150,6 +156,12 @@ export default function ProfilePage() {
   }, []);
 
   useEffect(() => {
+    if (user?.id && selectedYearId) {
+      refreshProfile(user.id, selectedYearId).catch(() => {});
+    }
+  }, [user?.id, selectedYearId, refreshProfile]);
+
+  useEffect(() => {
     const prof = professorProfile?.professor || user;
     const school = professorProfile?.school || {};
     if (prof) {
@@ -207,7 +219,7 @@ export default function ProfilePage() {
           municipality: form.municipality.trim() || null,
           city: form.city.trim() || null,
         });
-        await refreshProfile(user.id);
+        await refreshProfile(user.id, selectedYearId);
       }
       if (gradingConfig) {
         const aw = Math.max(0, Math.min(100, Number(activityWeight) || 0));
@@ -234,6 +246,7 @@ export default function ProfilePage() {
     }
   }, [
     user?.id,
+    selectedYearId,
     form,
     gradingConfig,
     passingGrade,
@@ -252,13 +265,9 @@ export default function ProfilePage() {
         type="button"
         onClick={handleSaveAll}
         disabled={saving}
-        className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-all shadow-sm disabled:opacity-50 ${
-          dirty
-            ? "bg-light-primary text-light-on-primary hover:bg-light-primary-container"
-            : "border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container-low"
-        }`}
+        className="inline-flex items-center gap-1.5 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors disabled:opacity-40"
       >
-        <Save className="h-4 w-4" />
+        <Save className="h-4 w-4" strokeWidth={1.7} />
         <span>{saving ? "Saving..." : dirty ? "Save Changes" : "Saved"}</span>
       </button>,
     );
@@ -274,11 +283,12 @@ export default function ProfilePage() {
         name: newClassName.trim(),
         level: newClassLevel.trim() || null,
         schoolId: professorProfile?.school?.id || null,
+        schoolYearId: selectedYearId,
       });
       setNewClassName("");
       setNewClassLevel("");
-      await refreshClasses();
-      if (user?.id) await refreshProfile(user.id);
+      await refreshClasses(selectedYearId);
+      if (user?.id) await refreshProfile(user.id, selectedYearId);
       showToast("Class created.");
     } catch (err) {
       setClassError(err.message);
@@ -291,9 +301,10 @@ export default function ProfilePage() {
       await api.updateClass(clsId, {
         name: editClassName.trim(),
         level: editClassLevel.trim() || null,
+        schoolYearId: selectedYearId,
       });
       setEditingClassId(null);
-      await refreshClasses();
+      await refreshClasses(selectedYearId);
       showToast("Class updated.");
     } catch (err) {
       setClassError(err.message);
@@ -303,9 +314,9 @@ export default function ProfilePage() {
   const handleDeleteClass = async (cls) => {
     setClassError(null);
     try {
-      await api.deleteClass(cls.id);
-      await refreshClasses();
-      if (user?.id) await refreshProfile(user.id);
+      await api.deleteClass(cls.id, selectedYearId);
+      await refreshClasses(selectedYearId);
+      if (user?.id) await refreshProfile(user.id, selectedYearId);
       showToast(`Deleted class "${cls.name}".`);
     } catch (err) {
       setClassError(err.message);
@@ -355,52 +366,52 @@ export default function ProfilePage() {
   const totalStudents = classes.reduce((sum, c) => sum + (c.studentCount || 0), 0);
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-light-background px-4 sm:px-6 lg:px-8 py-6">
+    <div className="min-h-[calc(100vh-4rem)] bg-canvas px-4 sm:px-6 lg:px-8 py-6">
       <div className="mx-auto max-w-5xl space-y-6">
         {toast && (
           <div
-            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-semibold shadow-lg border ${
+            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 px-4 py-3 text-xs font-semibold border border-border-strong ${
               toast.tone === "error"
-                ? "bg-light-error-container text-light-on-error-container border-light-error/30"
-                : "bg-dark-surface-container-lowest text-dark-on-surface border-dark-primary/40"
+                ? "border-l-[3px] border-l-ink bg-surface text-ink"
+                : "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)] border-[var(--btn-primary-bg)]"
             }`}
           >
             {toast.tone === "error" ? (
               <AlertTriangle className="h-4 w-4 shrink-0" />
             ) : (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-dark-primary" />
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
             )}
             <span>{toast.message}</span>
           </div>
         )}
 
-        {/* Dark Header Hero */}
-        <section className="relative overflow-hidden rounded-2xl bg-dark-surface-container-lowest border border-dark-outline-variant/70 p-6 text-dark-on-surface shadow-sm">
+        {/* Monochrome Header Hero */}
+        <section className="border border-border-strong bg-surface p-6 text-ink">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="flex items-center gap-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-dark-primary-container text-light-on-primary-container font-headline text-xl font-bold shadow-md">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)] font-headline text-xl font-bold">
                 {initials}
               </div>
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-headline text-xl font-bold text-dark-on-surface">
+                  <h2 className="font-headline text-xl font-bold text-ink">
                     {fullName}
                   </h2>
-                  <span className="rounded-xl bg-dark-secondary-container px-2.5 py-0.5 font-mono text-[11px] font-semibold text-dark-primary">
+                  <span className="border border-border-strong bg-rail px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
                     @{user?.username}
                   </span>
                 </div>
-                <p className="text-sm text-dark-on-surface-variant">
+                <p className="text-sm text-muted">
                   {form.subjectName || "Subject not set"} •{" "}
                   {form.schoolName || "School not set"}
                   {form.city ? `, ${form.city}` : ""}
                 </p>
-                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-dark-primary">
-                  <span className="inline-flex items-center gap-1 rounded-xl bg-dark-surface-container px-2.5 py-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-ink">
+                  <span className="inline-flex items-center gap-1 border border-hairline bg-rail px-2.5 py-1">
                     <GraduationCap className="h-3 w-3" />
                     {classes.length} class(es)
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-xl bg-dark-surface-container px-2.5 py-1 text-dark-on-surface">
+                  <span className="inline-flex items-center gap-1 border border-hairline bg-rail px-2.5 py-1">
                     {totalStudents} active student(s)
                   </span>
                 </div>
@@ -410,16 +421,16 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 self-start rounded-2xl border border-dark-outline-variant px-3.5 py-2 text-xs font-semibold text-dark-on-surface-variant hover:border-dark-tertiary hover:text-dark-tertiary transition-colors"
+              className="inline-flex items-center gap-1.5 self-start border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.7} />
               Sign Out
             </button>
           </div>
         </section>
 
         {/* Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-light-outline-variant/70 pb-3">
+        <div className="flex flex-wrap gap-2 border-b border-hairline pb-3">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
@@ -427,13 +438,13 @@ export default function ProfilePage() {
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-all ${
+                className={`inline-flex items-center gap-2 border px-4 py-2.5 text-xs sm:text-sm font-semibold transition-colors ${
                   active
-                    ? "bg-light-primary text-light-on-primary shadow-sm"
-                    : "bg-light-surface border border-light-outline-variant/70 text-light-on-surface-variant hover:text-light-on-surface"
+                    ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                    : "border-border-strong bg-surface text-ink hover:bg-subtle"
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-4 w-4" strokeWidth={1.7} />
                 {label}
               </button>
             );
@@ -444,13 +455,13 @@ export default function ProfilePage() {
         {activeTab === "profile" && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-4 shadow-xs">
-                <h3 className="font-headline text-base font-bold text-light-on-surface">
+              <div className="lg:col-span-2 border border-border-strong bg-surface p-6 space-y-4">
+                <h3 className="font-headline text-base font-bold text-ink">
                   Teacher Information
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                    <label className="text-xs font-semibold text-muted">
                       First Name
                     </label>
                     <input
@@ -460,11 +471,11 @@ export default function ProfilePage() {
                         setForm({ ...form, name: e.target.value });
                         setDirty(true);
                       }}
-                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                      className="w-full border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                    <label className="text-xs font-semibold text-muted">
                       Family Name
                     </label>
                     <input
@@ -474,11 +485,11 @@ export default function ProfilePage() {
                         setForm({ ...form, familyName: e.target.value });
                         setDirty(true);
                       }}
-                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                      className="w-full border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                    <label className="text-xs font-semibold text-muted">
                       Subject Taught
                     </label>
                     <input
@@ -488,11 +499,11 @@ export default function ProfilePage() {
                         setForm({ ...form, subjectName: e.target.value });
                         setDirty(true);
                       }}
-                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                      className="w-full border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                    <label className="text-xs font-semibold text-muted">
                       Gender
                     </label>
                     <select
@@ -501,7 +512,7 @@ export default function ProfilePage() {
                         setForm({ ...form, gender: e.target.value });
                         setDirty(true);
                       }}
-                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                      className="w-full border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
                     >
                       <option value="MALE">Male</option>
                       <option value="FEMALE">Female</option>
@@ -510,10 +521,10 @@ export default function ProfilePage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-3.5 shadow-xs">
+              <div className="border border-border-strong bg-surface p-6 space-y-3.5">
                 <div className="flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-light-primary" />
-                  <h3 className="font-headline text-base font-bold text-light-on-surface">
+                  <Building2 className="h-4 w-4 text-ink" strokeWidth={1.7} />
+                  <h3 className="font-headline text-base font-bold text-ink">
                     School / Establishment
                   </h3>
                 </div>
@@ -524,7 +535,7 @@ export default function ProfilePage() {
                   { key: "city", label: "City" },
                 ].map((f) => (
                   <div key={f.key} className="space-y-1">
-                    <label className="text-xs font-semibold text-light-on-surface-variant">
+                    <label className="text-xs font-semibold text-muted">
                       {f.label}
                     </label>
                     <input
@@ -534,7 +545,7 @@ export default function ProfilePage() {
                         setForm({ ...form, [f.key]: e.target.value });
                         setDirty(true);
                       }}
-                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 text-sm outline-none focus:border-light-primary"
+                      className="w-full border border-border-strong bg-surface px-3.5 py-2 text-sm text-ink outline-none focus:border-ink"
                     />
                   </div>
                 ))}
@@ -542,20 +553,20 @@ export default function ProfilePage() {
             </div>
 
             {/* Classes Management CRUD */}
-            <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-4 shadow-xs">
+            <div className="border border-border-strong bg-surface p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-headline text-base font-bold text-light-on-surface">
-                    Classes Taught ({classes.length})
+                  <h3 className="font-headline text-base font-bold text-ink">
+                    Classes Taught{selectedYearLabel ? ` — ${selectedYearLabel}` : ""} ({classes.length})
                   </h3>
-                  <p className="text-xs text-light-on-surface-variant">
+                  <p className="text-xs text-muted">
                     Create, rename, or remove empty classes. Classes containing students are protected (HTTP 409).
                   </p>
                 </div>
               </div>
 
               {classError && (
-                <div className="rounded-xl bg-light-error-container px-3 py-2 text-xs font-semibold text-light-on-error-container">
+                <div className="border border-border-strong border-l-[3px] border-l-ink bg-rail px-3 py-2 text-xs font-semibold text-ink">
                   {classError}
                 </div>
               )}
@@ -566,18 +577,18 @@ export default function ProfilePage() {
                   value={newClassName}
                   onChange={(e) => setNewClassName(e.target.value)}
                   placeholder="Class name (e.g. 3APIC-1)"
-                  className="flex-1 min-w-44 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 text-xs outline-none focus:border-light-primary"
+                  className="flex-1 min-w-44 border border-border-strong bg-surface px-3.5 py-2 text-xs text-ink outline-none focus:border-ink"
                 />
                 <input
                   type="text"
                   value={newClassLevel}
                   onChange={(e) => setNewClassLevel(e.target.value)}
                   placeholder="Level (optional)"
-                  className="w-44 rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2 text-xs outline-none focus:border-light-primary"
+                  className="w-44 border border-border-strong bg-surface px-3.5 py-2 text-xs text-ink outline-none focus:border-ink"
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1 rounded-2xl bg-light-primary px-4 py-2 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container"
+                  className="inline-flex items-center gap-1 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add Class
@@ -590,7 +601,7 @@ export default function ProfilePage() {
                   return (
                     <div
                       key={cls.id}
-                      className="rounded-2xl border border-light-outline-variant/70 bg-light-surface-container-low p-3 space-y-2"
+                      className="border border-hairline bg-rail p-3 space-y-2"
                     >
                       {isEditing ? (
                         <div className="space-y-2">
@@ -598,27 +609,27 @@ export default function ProfilePage() {
                             type="text"
                             value={editClassName}
                             onChange={(e) => setEditClassName(e.target.value)}
-                            className="w-full rounded-xl border border-light-primary bg-light-surface px-2.5 py-1 text-xs outline-none"
+                            className="w-full border border-border-strong bg-surface px-2.5 py-1 text-xs text-ink outline-none"
                           />
                           <input
                             type="text"
                             value={editClassLevel}
                             onChange={(e) => setEditClassLevel(e.target.value)}
                             placeholder="Level"
-                            className="w-full rounded-xl border border-light-outline-variant bg-light-surface px-2.5 py-1 text-xs outline-none"
+                            className="w-full border border-hairline bg-surface px-2.5 py-1 text-xs text-ink outline-none"
                           />
                           <div className="flex justify-end gap-1">
                             <button
                               type="button"
                               onClick={() => handleSaveClassEdit(cls.id)}
-                              className="rounded-lg bg-light-primary p-1 text-light-on-primary"
+                              className="border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] p-1 text-[var(--btn-primary-ink)]"
                             >
                               <Check className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingClassId(null)}
-                              className="rounded-lg border border-light-outline-variant p-1"
+                              className="border border-border-strong bg-surface p-1 text-ink hover:bg-subtle"
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
@@ -627,10 +638,10 @@ export default function ProfilePage() {
                       ) : (
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="font-mono text-xs font-bold text-light-on-surface truncate">
+                            <div className="font-mono text-xs font-bold text-ink truncate">
                               {cls.name}
                             </div>
-                            <div className="text-[11px] text-light-on-surface-variant">
+                            <div className="text-[11px] text-muted">
                               {cls.studentCount} active student(s)
                               {cls.level ? ` • ${cls.level}` : ""}
                             </div>
@@ -643,14 +654,14 @@ export default function ProfilePage() {
                                 setEditClassName(cls.name);
                                 setEditClassLevel(cls.level || "");
                               }}
-                              className="rounded-lg p-1 text-light-on-surface-variant hover:text-light-primary"
+                              className="p-1 text-muted hover:text-ink"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteClass(cls)}
-                              className="rounded-lg p-1 text-light-on-surface-variant hover:text-light-error"
+                              className="p-1 text-muted hover:text-ink"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -667,28 +678,28 @@ export default function ProfilePage() {
 
         {/* Tab 2: Grading Defaults */}
         {activeTab === "grading" && (
-          <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-5 shadow-xs">
+          <div className="border border-border-strong bg-surface p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h3 className="font-headline text-base font-bold text-light-on-surface">
+                <h3 className="font-headline text-base font-bold text-ink">
                   Global Grading Defaults
                 </h3>
-                <p className="text-xs text-light-on-surface-variant mt-0.5">
+                <p className="text-xs text-muted mt-0.5">
                   Configure default passing grade and split. For per-semester exams, sub-exams, and activity sliders, open Semesters Settings.
                 </p>
               </div>
               <Link
                 to="/semesters"
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-light-primary px-4 py-2 text-xs font-semibold text-light-on-primary"
+                className="inline-flex items-center gap-1.5 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors"
               >
-                <SlidersHorizontal className="h-4 w-4" />
+                <SlidersHorizontal className="h-4 w-4" strokeWidth={1.7} />
                 Open Semesters Settings
               </Link>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-light-on-surface-variant">
+                <label className="text-xs font-semibold text-muted">
                   Passing Grade (/20)
                 </label>
                 <input
@@ -701,11 +712,11 @@ export default function ProfilePage() {
                     setPassingGrade(e.target.value);
                     setDirty(true);
                   }}
-                  className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 font-mono text-sm font-bold outline-none focus:border-light-primary"
+                  className="w-full border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm font-bold text-ink outline-none focus:border-ink"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-light-on-surface-variant">
+                <label className="text-xs font-semibold text-muted">
                   Default Exams Weight (%)
                 </label>
                 <input
@@ -719,11 +730,11 @@ export default function ProfilePage() {
                     setActivityWeight(100 - ew);
                     setDirty(true);
                   }}
-                  className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 font-mono text-sm font-bold outline-none focus:border-light-primary"
+                  className="w-full border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm font-bold text-ink outline-none focus:border-ink"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-light-on-surface-variant">
+                <label className="text-xs font-semibold text-muted">
                   Default Activities Weight (%)
                 </label>
                 <input
@@ -737,7 +748,7 @@ export default function ProfilePage() {
                     setExamWeightPercent(100 - aw);
                     setDirty(true);
                   }}
-                  className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 font-mono text-sm font-bold outline-none focus:border-light-primary"
+                  className="w-full border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm font-bold text-ink outline-none focus:border-ink"
                 />
               </div>
             </div>
@@ -750,22 +761,22 @@ export default function ProfilePage() {
             onSubmit={handlePasswordSubmit}
             className="grid grid-cols-1 lg:grid-cols-3 gap-6"
           >
-            <div className="lg:col-span-2 rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-4 shadow-xs">
+            <div className="lg:col-span-2 border border-border-strong bg-surface p-6 space-y-4">
               <div>
-                <h3 className="font-headline text-base font-bold text-light-on-surface">
+                <h3 className="font-headline text-base font-bold text-ink">
                   Change Teacher Password
                 </h3>
-                <p className="text-xs text-light-on-surface-variant mt-0.5">
+                <p className="text-xs text-muted mt-0.5">
                   Persisted with salted PBKDF2-HMAC-SHA256 hashing in PostgreSQL (SRS IV.1).
                 </p>
               </div>
 
               {passwordStatus && (
                 <div
-                  className={`rounded-2xl px-4 py-3 text-xs font-medium ${
+                  className={`border border-border-strong px-4 py-3 text-xs font-medium ${
                     passwordStatus.type === "error"
-                      ? "bg-light-error-container text-light-on-error-container"
-                      : "bg-light-secondary-container text-light-on-secondary-container"
+                      ? "border-l-[3px] border-l-ink bg-rail text-ink"
+                      : "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)] border-[var(--btn-primary-bg)]"
                   }`}
                 >
                   {passwordStatus.text}
@@ -799,22 +810,22 @@ export default function ProfilePage() {
                 },
               ].map((field) => (
                 <div key={field.label} className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
+                  <label className="text-xs font-semibold text-muted">
                     {field.label}
                   </label>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-light-on-surface-variant" />
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
                     <input
                       type={field.show ? "text" : "password"}
                       value={field.value}
                       onChange={(e) => field.set(e.target.value)}
                       placeholder={field.placeholder}
-                      className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low pl-10 pr-10 py-2.5 text-sm outline-none focus:border-light-primary"
+                      className="w-full border border-border-strong bg-surface pl-10 pr-10 py-2.5 text-sm text-ink outline-none focus:border-ink"
                     />
                     <button
                       type="button"
                       onClick={field.toggle}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
                     >
                       {field.show ? (
                         <EyeOff className="h-4 w-4" />
@@ -828,15 +839,15 @@ export default function ProfilePage() {
 
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 rounded-2xl bg-light-primary px-5 py-2.5 text-sm font-semibold text-light-on-primary shadow-sm"
+                className="inline-flex items-center gap-2 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-5 py-2.5 text-sm font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors"
               >
-                <ShieldCheck className="h-4 w-4" />
+                <ShieldCheck className="h-4 w-4" strokeWidth={1.7} />
                 Update Password
               </button>
             </div>
 
-            <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-3 shadow-xs">
-              <h4 className="font-headline text-sm font-bold text-light-on-surface">
+            <div className="border border-border-strong bg-surface p-6 space-y-3">
+              <h4 className="font-headline text-sm font-bold text-ink">
                 Password Policy Checklist
               </h4>
               <ul className="space-y-2.5">
@@ -845,15 +856,15 @@ export default function ProfilePage() {
                     key={rule.id}
                     className={`flex items-center gap-2 text-xs ${
                       rule.pass
-                        ? "text-light-primary font-semibold"
-                        : "text-light-on-surface-variant"
+                        ? "text-ink font-semibold"
+                        : "text-muted"
                     }`}
                   >
                     <span
-                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center border ${
                         rule.pass
-                          ? "bg-light-secondary-container text-light-primary"
-                          : "bg-light-surface-container-low text-light-on-surface-variant"
+                          ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                          : "border-hairline bg-rail text-muted"
                       }`}
                     >
                       {rule.pass ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
@@ -868,18 +879,18 @@ export default function ProfilePage() {
 
         {/* Tab 4: AI Preferences */}
         {activeTab === "ai" && (
-          <div className="rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-6 shadow-xs">
+          <div className="border border-border-strong bg-surface p-6 space-y-6">
             <div>
-              <h3 className="font-headline text-base font-bold text-light-on-surface">
+              <h3 className="font-headline text-base font-bold text-ink">
                 Noqta Pedagogical Assistant Defaults
               </h3>
-              <p className="text-xs text-light-on-surface-variant mt-0.5">
+              <p className="text-xs text-muted mt-0.5">
                 Configure how AI Chat generates Massar report card remarks and remediation plans.
               </p>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-light-on-surface-variant">
+              <label className="text-xs font-semibold text-muted">
                 Default Response Language
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -891,10 +902,10 @@ export default function ProfilePage() {
                       setAiPrefs((prev) => ({ ...prev, aiLanguage: lang.code }));
                       setDirty(true);
                     }}
-                    className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold transition-all ${
+                    className={`border px-4 py-2.5 text-sm font-semibold transition-colors ${
                       aiPrefs.aiLanguage === lang.code
-                        ? "border-light-primary bg-light-secondary-container/70 text-light-on-secondary-container"
-                        : "border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant"
+                        ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                        : "border-border-strong bg-surface text-ink hover:bg-subtle"
                     }`}
                   >
                     {lang.label}
@@ -904,7 +915,7 @@ export default function ProfilePage() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-light-on-surface-variant">
+              <label className="text-xs font-semibold text-muted">
                 Remark Style &amp; Tone
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -916,16 +927,20 @@ export default function ProfilePage() {
                       setAiPrefs((prev) => ({ ...prev, aiTone: tone.id }));
                       setDirty(true);
                     }}
-                    className={`text-left rounded-2xl border p-4 transition-all ${
+                    className={`text-left border p-4 transition-colors ${
                       aiPrefs.aiTone === tone.id
-                        ? "border-light-primary bg-light-secondary-container/50"
-                        : "border-light-outline-variant bg-light-surface-container-low"
+                        ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                        : "border-border-strong bg-surface text-ink hover:bg-rail"
                     }`}
                   >
-                    <div className="font-headline text-sm font-bold text-light-on-surface">
+                    <div className="font-headline text-sm font-bold">
                       {tone.id}
                     </div>
-                    <p className="mt-1 text-xs text-light-on-surface-variant">
+                    <p
+                      className={`mt-1 text-xs ${
+                        aiPrefs.aiTone === tone.id ? "opacity-80" : "text-muted"
+                      }`}
+                    >
                       {tone.desc}
                     </p>
                   </button>

@@ -23,21 +23,40 @@ public class ExcelController {
     private final SemesterRepo semesterRepo;
 
     @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public JsonNode previewImport(@RequestParam("file") MultipartFile file) {
-        return excelService.previewImport(file);
+    public JsonNode previewImport(
+        @RequestParam("file") MultipartFile file,
+        @RequestParam(required = false) Long schoolYearId
+    ) {
+        return excelService.previewImport(file, schoolYearId);
     }
 
     @PostMapping("/import/confirm")
-    public Map<String, Object> confirmImport(@RequestBody JsonNode parsedPayload) {
-        return excelService.confirmImport(parsedPayload);
+    public Map<String, Object> confirmImport(
+        @RequestBody JsonNode parsedPayload,
+        @RequestParam(required = false) Long schoolYearId
+    ) {
+        return excelService.confirmImport(parsedPayload, schoolYearId);
     }
 
     @GetMapping("/export/classes/{classId}/semesters/{semesterId}")
-    public ResponseEntity<byte[]> exportClass(@PathVariable Long classId, @PathVariable Long semesterId) {
-        byte[] xlsx = excelService.exportClassNotesCC(classId, semesterId);
-        String className = classRepo.findById(classId).map(c -> c.getName().replaceAll("[^a-zA-Z0-9_-]", "_")).orElse("class_" + classId);
-        int semNum = semesterRepo.findById(semesterId).map(s -> s.getNumber()).orElse(1);
-        String filename = "export_notesCC_" + className + "_S" + semNum + ".xlsx";
+    public ResponseEntity<byte[]> exportClass(
+        @PathVariable Long classId,
+        @PathVariable Long semesterId,
+        @RequestParam(required = false) Long schoolYearId
+    ) {
+        byte[] xlsx = excelService.exportClassNotesCC(classId, semesterId, schoolYearId);
+        var classEntity = classRepo.findById(classId).orElse(null);
+        var semester = semesterRepo.findById(semesterId).orElse(null);
+        String yearTag = (semester != null && semester.getSchoolYear() != null)
+            ? semester.getSchoolYear().getStartYear() + "-" + semester.getSchoolYear().getEndYear() + "_"
+            : (classEntity != null && classEntity.getSchoolYear() != null
+                ? classEntity.getSchoolYear().getStartYear() + "-" + classEntity.getSchoolYear().getEndYear() + "_"
+                : "");
+        String className = classEntity != null
+            ? classEntity.getName().replaceAll("[^a-zA-Z0-9_-]", "_")
+            : "class_" + classId;
+        int semNum = semester != null ? semester.getNumber() : 1;
+        String filename = "export_notesCC_" + yearTag + className + "_S" + semNum + ".xlsx";
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
             .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))

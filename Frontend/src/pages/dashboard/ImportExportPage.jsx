@@ -25,6 +25,8 @@ export default function ImportExportPage() {
   const setHeaderActions = outlet.setHeaderActions;
 
   const {
+    selectedYearId,
+    selectedYearLabel,
     classes,
     semesters,
     selectedClassId,
@@ -61,41 +63,59 @@ export default function ImportExportPage() {
   );
 
   useEffect(() => {
+    setParsedPayload(null);
+    setEditingIdx(null);
+    setEditDraft(null);
+    setBanner(null);
+    setExportStats(null);
+  }, [selectedYearId]);
+
+  useEffect(() => {
+    if (classes.length === 0) {
+      setExportClassId("");
+      return;
+    }
     if (
-      classes.length > 0 &&
-      (!exportClassId || !classes.some((c) => Number(c.id) === Number(exportClassId)))
+      !exportClassId ||
+      !classes.some((c) => Number(c.id) === Number(exportClassId))
     ) {
       setExportClassId(selectedClassId || classes[0].id);
     }
   }, [classes, selectedClassId, exportClassId]);
 
   useEffect(() => {
+    if (semesters.length === 0) {
+      setExportSemId("");
+      return;
+    }
     if (
-      semesters.length > 0 &&
-      (!exportSemId || !semesters.some((s) => Number(s.id) === Number(exportSemId)))
+      !exportSemId ||
+      !semesters.some((s) => Number(s.id) === Number(exportSemId))
     ) {
       setExportSemId(selectedSemesterId || semesters[0].id);
     }
   }, [semesters, selectedSemesterId, exportSemId]);
 
   useEffect(() => {
-    if (mode !== "export" || !exportClassId || !exportSemId) {
+    if (mode !== "export" || !exportClassId || !exportSemId || !selectedYearId) {
       setExportStats(null);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     api
-      .getClassStatistics(exportClassId, exportSemId)
-      .then((data) => {
-        if (!cancelled) setExportStats(data);
+      .getClassStatistics(exportClassId, exportSemId, selectedYearId, {
+        signal: controller.signal,
       })
-      .catch(() => {
-        if (!cancelled) setExportStats(null);
+      .then((data) => {
+        setExportStats(data);
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") setExportStats(null);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [mode, exportClassId, exportSemId]);
+  }, [mode, exportClassId, exportSemId, selectedYearId]);
 
   const handleExportMassar = useCallback(async () => {
     const clsId = exportClassId || selectedClassId;
@@ -110,7 +130,11 @@ export default function ImportExportPage() {
     setExporting(true);
     setBanner(null);
     try {
-      const filename = await api.downloadExportExcel(clsId, semId);
+      const filename = await api.downloadExportExcel(
+        clsId,
+        semId,
+        selectedYearId,
+      );
       setBanner({
         type: "success",
         text: `Exported Massar-compatible workbook "${filename}" (NotesCC RTL + hidden Data sheet).`,
@@ -120,7 +144,7 @@ export default function ImportExportPage() {
     } finally {
       setExporting(false);
     }
-  }, [exportClassId, exportSemId, selectedClassId, selectedSemesterId]);
+  }, [exportClassId, exportSemId, selectedClassId, selectedSemesterId, selectedYearId]);
 
   useEffect(() => {
     if (!setHeaderActions) return;
@@ -129,7 +153,7 @@ export default function ImportExportPage() {
         type="button"
         onClick={handleExportMassar}
         disabled={exporting || !classes.length || !semesters.length}
-        className="inline-flex items-center gap-1.5 rounded-2xl bg-light-primary px-3.5 py-2 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container transition-colors shadow-sm disabled:opacity-40"
+        className="inline-flex items-center gap-1.5 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] transition-colors disabled:opacity-40"
       >
         <Download className="h-4 w-4" />
         {exporting ? "Exporting..." : "Export Massar .xlsx"}
@@ -145,14 +169,14 @@ export default function ImportExportPage() {
     setEditingIdx(null);
     setEditDraft(null);
     try {
-      const result = await api.previewExcelImport(file);
+      const result = await api.previewExcelImport(file, selectedYearId);
       setParsedPayload(result);
       setActiveSheetIdx(0);
       setStatusFilter("all");
       setMode("import");
       setBanner({
         type: "info",
-        text: `Parsed "${result.sourceFile || file.name}" using Python ExcelSystem: ${result.classes?.length || 0} class(es), ${result.totalStudents || 0} student(s), ${result.totalIssues || 0} issue(s). Review below and confirm to save to PostgreSQL.`,
+        text: `Parsed "${result.sourceFile || file.name}"${result.schoolYearLabel || selectedYearLabel ? ` for ${result.schoolYearLabel || selectedYearLabel}` : ""} using Python ExcelSystem: ${result.classes?.length || 0} class(es), ${result.totalStudents || 0} student(s), ${result.totalIssues || 0} issue(s). Review below and confirm to save to PostgreSQL.`,
       });
     } catch (err) {
       setBanner({ type: "error", text: err.message });
@@ -244,15 +268,19 @@ export default function ImportExportPage() {
     setConfirming(true);
     setBanner(null);
     try {
-      const summary = await api.confirmExcelImport({
-        ...parsedPayload,
-        skipDuplicates,
-      });
+      const targetYearId = selectedYearId ?? parsedPayload.schoolYearId ?? null;
+      const summary = await api.confirmExcelImport(
+        {
+          ...parsedPayload,
+          skipDuplicates,
+        },
+        targetYearId,
+      );
       await refreshAll();
       setParsedPayload(null);
       setBanner({
         type: "success",
-        text: `Imported into PostgreSQL: ${summary.createdClasses ?? 0} new class(es), ${summary.importedStudents ?? 0} added, ${summary.updatedStudents ?? 0} updated, ${summary.skippedDuplicates ?? 0} duplicate(s) skipped.`,
+        text: `Imported into ${summary.schoolYearLabel || selectedYearLabel || "PostgreSQL"}: ${summary.createdClasses ?? 0} new class(es), ${summary.importedStudents ?? 0} added, ${summary.updatedStudents ?? 0} updated, ${summary.skippedDuplicates ?? 0} duplicate(s) skipped.`,
         imported: true,
       });
     } catch (err) {
@@ -265,44 +293,40 @@ export default function ImportExportPage() {
   const meta = activeClassObj?.metadata || {};
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-light-background px-4 sm:px-6 lg:px-8 py-6">
+    <div className="min-h-[calc(100vh-4rem)] bg-canvas px-4 sm:px-6 lg:px-8 py-6">
       <div className="mx-auto max-w-7xl space-y-6">
         {/* Mode Switcher Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-light-outline-variant/70 pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-hairline pb-3">
           <button
             type="button"
             onClick={() => setMode("import")}
-            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs sm:text-sm font-semibold transition-all ${
+            className={`inline-flex items-center gap-2 border px-4 py-2 text-xs sm:text-sm font-semibold transition-colors ${
               mode === "import"
-                ? "bg-light-primary text-light-on-primary shadow-sm"
-                : "border border-light-outline-variant bg-light-surface text-light-on-surface-variant hover:text-light-on-surface"
+                ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                : "border-border-strong bg-surface text-ink hover:bg-subtle"
             }`}
           >
-            <UploadCloud className="h-4 w-4" />
+            <UploadCloud className="h-4 w-4" strokeWidth={1.7} />
             Import ListEleve (.xlsx)
           </button>
           <button
             type="button"
             onClick={() => setMode("export")}
-            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs sm:text-sm font-semibold transition-all ${
+            className={`inline-flex items-center gap-2 border px-4 py-2 text-xs sm:text-sm font-semibold transition-colors ${
               mode === "export"
-                ? "bg-light-primary text-light-on-primary shadow-sm"
-                : "border border-light-outline-variant bg-light-surface text-light-on-surface-variant hover:text-light-on-surface"
+                ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                : "border-border-strong bg-surface text-ink hover:bg-subtle"
             }`}
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4" strokeWidth={1.7} />
             Export NotesCC (.xlsx)
           </button>
         </div>
 
         {banner && (
           <div
-            className={`rounded-2xl px-4 py-3 text-xs font-semibold flex flex-wrap items-center justify-between gap-3 border ${
-              banner.type === "success"
-                ? "bg-light-secondary-container/70 text-light-on-secondary-container border-light-primary/30"
-                : banner.type === "error"
-                  ? "bg-light-error-container text-light-on-error-container border-light-error/30"
-                  : "bg-light-surface text-light-on-surface border-light-outline-variant"
+            className={`px-4 py-3 text-xs font-semibold flex flex-wrap items-center justify-between gap-3 border border-border-strong bg-surface text-ink ${
+              banner.type === "error" ? "border-l-[3px] border-l-ink" : ""
             }`}
           >
             <span>{banner.text}</span>
@@ -311,14 +335,14 @@ export default function ImportExportPage() {
                 <button
                   type="button"
                   onClick={() => navigate("/dashboard")}
-                  className="inline-flex items-center gap-1 rounded-xl border border-light-primary/40 bg-light-surface px-3 py-1.5 text-light-primary"
+                  className="inline-flex items-center gap-1 border border-border-strong bg-surface px-3 py-1.5 text-ink hover:bg-subtle"
                 >
                   Dashboard
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate("/gradebook")}
-                  className="inline-flex items-center gap-1 rounded-xl bg-light-primary px-3 py-1.5 text-light-on-primary"
+                  className="inline-flex items-center gap-1 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)]"
                 >
                   Gradebook <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -343,26 +367,26 @@ export default function ImportExportPage() {
                 const file = e.dataTransfer.files?.[0];
                 handleUploadFile(file);
               }}
-              className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center space-y-4 transition-colors ${
+              className={`border-2 border-dashed p-6 sm:p-8 text-center space-y-4 transition-colors ${
                 dragging
-                  ? "border-light-primary bg-light-secondary-container/30"
-                  : "border-light-outline-variant bg-light-surface hover:border-light-primary/60"
+                  ? "border-ink bg-subtle"
+                  : "border-border-strong bg-surface hover:bg-rail"
               }`}
             >
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-light-secondary-container text-light-primary">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center border border-border-strong bg-rail text-ink">
                 {parsing ? (
                   <Loader2 className="h-6 w-6 animate-spin" />
                 ) : (
-                  <UploadCloud className="h-6 w-6" />
+                  <UploadCloud className="h-6 w-6" strokeWidth={1.6} />
                 )}
               </div>
               <div>
-                <h2 className="font-headline text-base sm:text-lg font-bold text-light-on-surface">
+                <h2 className="font-headline text-base sm:text-lg font-bold text-ink">
                   {parsing
                     ? "Parsing with Python ExcelSystem..."
-                    : "Upload Massar Student List (ListEleve*.xlsx)"}
+                    : `Upload Massar Student List${selectedYearLabel ? ` (${selectedYearLabel})` : ""} (ListEleve*.xlsx)`}
                 </h2>
-                <p className="text-xs text-light-on-surface-variant mt-1">
+                <p className="text-xs text-muted mt-1">
                   Automatically extracts all classes, school metadata, Arabic names, birth dates &amp; validates Massar IDs via{" "}
                   <span className="font-mono">Systems/ExcelSystem/Parser/parser.py</span>.
                 </p>
@@ -381,9 +405,9 @@ export default function ImportExportPage() {
                   type="button"
                   disabled={parsing}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-light-primary px-5 py-2.5 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container shadow-sm disabled:opacity-50"
+                  className="inline-flex items-center gap-2 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-5 py-2.5 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-40"
                 >
-                  <FileSpreadsheet className="h-4 w-4" />
+                  <FileSpreadsheet className="h-4 w-4" strokeWidth={1.7} />
                   {parsing ? "Parsing Workbook..." : "Choose Massar Excel File"}
                 </button>
               </div>
@@ -401,7 +425,6 @@ export default function ImportExportPage() {
                       val: totalCounts.students,
                       sub: `${totalCounts.classes} class sheet(s)`,
                       Icon: FileSpreadsheet,
-                      tone: "text-light-on-surface",
                     },
                     {
                       id: "valid",
@@ -409,7 +432,6 @@ export default function ImportExportPage() {
                       val: totalCounts.valid,
                       sub: "New Massar IDs",
                       Icon: CheckCircle2,
-                      tone: "text-light-primary",
                     },
                     {
                       id: "duplicate",
@@ -417,7 +439,6 @@ export default function ImportExportPage() {
                       val: totalCounts.duplicates,
                       sub: skipDuplicates ? "Will skip" : "Will update",
                       Icon: AlertTriangle,
-                      tone: "text-muted",
                     },
                     {
                       id: "error",
@@ -425,29 +446,41 @@ export default function ImportExportPage() {
                       val: totalCounts.issues,
                       sub: "Check below",
                       Icon: XCircle,
-                      tone: "text-light-error",
                     },
-                  ].map(({ id, label, val, sub, Icon, tone }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setStatusFilter(id)}
-                      className={`text-left rounded-2xl border p-4 transition-all ${
-                        statusFilter === id
-                          ? "border-light-primary bg-light-secondary-container/30 shadow-xs"
-                          : "border-light-outline-variant/80 bg-light-surface hover:bg-light-surface-container-low"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-xs text-light-on-surface-variant">
-                        <span>{label}</span>
-                        <Icon className={`h-4 w-4 ${tone}`} />
-                      </div>
-                      <div className={`mt-1.5 font-mono tabular-nums text-2xl font-bold ${tone}`}>
-                        {val}
-                      </div>
-                      <div className="text-[11px] text-light-on-surface-variant">{sub}</div>
-                    </button>
-                  ))}
+                  ].map(({ id, label, val, sub, Icon }) => {
+                    const active = statusFilter === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setStatusFilter(id)}
+                        className={`text-left border p-4 transition-colors ${
+                          active
+                            ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                            : "border-border-strong bg-surface text-ink hover:bg-rail"
+                        }`}
+                      >
+                        <div
+                          className={`flex items-center justify-between text-xs ${
+                            active ? "opacity-80" : "text-muted"
+                          }`}
+                        >
+                          <span>{label}</span>
+                          <Icon className="h-4 w-4" strokeWidth={1.7} />
+                        </div>
+                        <div className="mt-1.5 font-mono tabular-nums text-2xl font-bold">
+                          {val}
+                        </div>
+                        <div
+                          className={`text-[11px] ${
+                            active ? "opacity-80" : "text-muted"
+                          }`}
+                        >
+                          {sub}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </section>
 
                 {/* Parser Issues Banner */}
@@ -467,8 +500,8 @@ export default function ImportExportPage() {
                 )}
 
                 {/* Sheet Tabs + Metadata */}
-                <section className="rounded-2xl border border-light-outline-variant/80 bg-light-surface shadow-xs overflow-hidden">
-                  <div className="p-4 border-b border-light-outline-variant/70 space-y-3">
+                <section className="border border-border-strong bg-surface overflow-hidden">
+                  <div className="p-4 border-b border-hairline space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap gap-1.5">
                         {parsedPayload.classes.map((cls, idx) => (
@@ -479,10 +512,10 @@ export default function ImportExportPage() {
                               setActiveSheetIdx(idx);
                               setEditingIdx(null);
                             }}
-                            className={`rounded-xl px-3 py-1.5 font-mono text-xs font-semibold transition-colors ${
+                            className={`border px-3 py-1.5 font-mono text-xs font-semibold transition-colors ${
                               idx === activeSheetIdx
-                                ? "bg-light-primary text-light-on-primary"
-                                : "border border-light-outline-variant bg-light-surface-container-low text-light-on-surface"
+                                ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
+                                : "border-border-strong bg-surface text-ink hover:bg-subtle"
                             }`}
                           >
                             {cls.sheetName} ({cls.students?.length || 0})
@@ -491,12 +524,11 @@ export default function ImportExportPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3">
-                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-light-on-surface cursor-pointer">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
                           <input
                             type="checkbox"
                             checked={skipDuplicates}
                             onChange={(e) => setSkipDuplicates(e.target.checked)}
-                            className="h-4 w-4 rounded accent-light-primary"
                           />
                           Skip duplicates
                         </label>
@@ -504,12 +536,12 @@ export default function ImportExportPage() {
                           type="button"
                           onClick={handleConfirmImport}
                           disabled={confirming}
-                          className="inline-flex items-center gap-2 rounded-2xl bg-light-primary px-5 py-2.5 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container shadow-sm disabled:opacity-50"
+                          className="inline-flex items-center gap-2 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-5 py-2.5 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-40"
                         >
                           {confirming ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
                           ) : (
-                            <Database className="h-4 w-4" />
+                            <Database className="h-4 w-4" strokeWidth={1.7} />
                           )}
                           {confirming
                             ? "Importing..."
@@ -519,9 +551,9 @@ export default function ImportExportPage() {
                     </div>
 
                     {meta.school && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-light-on-surface-variant rounded-xl bg-light-surface-container-low px-3 py-2">
-                        <span className="inline-flex items-center gap-1 font-semibold text-light-on-surface">
-                          <Building2 className="h-3.5 w-3.5 text-light-primary" />
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted border border-hairline bg-rail px-3 py-2">
+                        <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                          <Building2 className="h-3.5 w-3.5 text-ink" strokeWidth={1.7} />
                           {meta.school}
                         </span>
                         {meta.academy && <span>Academy: {meta.academy}</span>}
@@ -535,7 +567,7 @@ export default function ImportExportPage() {
                   {/* Preview Table */}
                   <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="sticky top-0 bg-light-surface-container-low text-light-on-surface-variant uppercase tracking-wider text-[10px]">
+                      <thead className="sticky top-0 bg-rail text-muted uppercase tracking-wider text-[10px] border-b border-border-strong">
                         <tr>
                           <th className="px-4 py-3 font-semibold">Status</th>
                           <th className="px-4 py-3 font-semibold">Massar Code</th>
@@ -547,22 +579,22 @@ export default function ImportExportPage() {
                           <th className="px-4 py-3 text-right font-semibold">Edit</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-light-outline-variant/60">
+                      <tbody className="divide-y divide-hairline">
                         {visibleRows.map((row) => {
                           const isEditing = editingIdx === row._idx;
                           return (
                             <tr
                               key={`${row.massarCode}-${row._idx}`}
-                              className="hover:bg-light-surface-container-low/40"
+                              className="hover:bg-rail"
                             >
                               <td className="px-4 py-2.5">
                                 <span
-                                  className={`inline-block rounded-xl px-2 py-0.5 text-[10px] font-semibold ${
+                                  className={`inline-block border px-2 py-0.5 text-[10px] font-semibold ${
                                     row.status === "valid"
-                                      ? "bg-light-secondary-container text-light-on-secondary-container"
+                                      ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
                                       : row.status === "duplicate"
-                                        ? "border border-border-strong bg-rail text-ink"
-                                        : "bg-light-error-container text-light-on-error-container"
+                                        ? "border-border-strong bg-rail text-ink"
+                                        : "border-border-strong bg-surface text-ink"
                                   }`}
                                 >
                                   {row.status === "valid"
@@ -583,13 +615,13 @@ export default function ImportExportPage() {
                                         massarCode: e.target.value,
                                       })
                                     }
-                                    className="w-28 rounded-lg border border-light-primary px-2 py-1 font-mono text-xs outline-none"
+                                    className="w-28 border border-border-strong bg-surface px-2 py-1 font-mono text-xs text-ink outline-none focus:border-ink"
                                   />
                                 ) : (
                                   row.massarCode
                                 )}
                               </td>
-                              <td className="px-4 py-2.5 font-semibold text-light-on-surface">
+                              <td className="px-4 py-2.5 font-semibold text-ink">
                                 {isEditing ? (
                                   <input
                                     type="text"
@@ -600,7 +632,7 @@ export default function ImportExportPage() {
                                         familyName: e.target.value,
                                       })
                                     }
-                                    className="w-32 rounded-lg border border-light-primary px-2 py-1 text-xs outline-none"
+                                    className="w-32 border border-border-strong bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-ink"
                                   />
                                 ) : (
                                   row.familyName
@@ -617,7 +649,7 @@ export default function ImportExportPage() {
                                         firstName: e.target.value,
                                       })
                                     }
-                                    className="w-32 rounded-lg border border-light-primary px-2 py-1 text-xs outline-none"
+                                    className="w-32 border border-border-strong bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-ink"
                                   />
                                 ) : (
                                   row.firstName
@@ -629,7 +661,7 @@ export default function ImportExportPage() {
                               <td className="px-3 py-2.5 font-mono text-[11px]">
                                 {row.birthDate || "—"}
                               </td>
-                              <td className="px-3 py-2.5 text-light-on-surface-variant">
+                              <td className="px-3 py-2.5 text-muted">
                                 {row.birthPlace || "—"}
                               </td>
                               <td className="px-4 py-2.5 text-right">
@@ -638,14 +670,14 @@ export default function ImportExportPage() {
                                     <button
                                       type="button"
                                       onClick={saveEdit}
-                                      className="rounded-lg bg-light-primary p-1 text-light-on-primary"
+                                      className="border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] p-1 text-[var(--btn-primary-ink)]"
                                     >
                                       <Check className="h-3.5 w-3.5" />
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setEditingIdx(null)}
-                                      className="rounded-lg border border-light-outline-variant p-1"
+                                      className="border border-border-strong bg-surface p-1 text-ink hover:bg-subtle"
                                     >
                                       <X className="h-3.5 w-3.5" />
                                     </button>
@@ -654,7 +686,7 @@ export default function ImportExportPage() {
                                   <button
                                     type="button"
                                     onClick={() => startEdit(row)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-light-outline-variant px-2 py-1 text-[10px] font-semibold hover:border-light-primary hover:text-light-primary"
+                                    className="inline-flex items-center gap-1 border border-border-strong bg-surface px-2 py-1 text-[10px] font-semibold text-ink hover:bg-subtle"
                                   >
                                     <Pencil className="h-3 w-3" />
                                     Edit
@@ -668,7 +700,7 @@ export default function ImportExportPage() {
                           <tr>
                             <td
                               colSpan={8}
-                              className="px-4 py-10 text-center text-xs text-light-on-surface-variant"
+                              className="px-4 py-10 text-center text-xs text-muted"
                             >
                               No rows match this status filter.
                             </td>
@@ -686,12 +718,12 @@ export default function ImportExportPage() {
         {/* EXPORT MODE */}
         {mode === "export" && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <section className="lg:col-span-2 rounded-2xl border border-light-outline-variant/80 bg-light-surface p-6 space-y-5 shadow-xs">
+            <section className="lg:col-span-2 border border-border-strong bg-surface p-6 space-y-5">
               <div>
-                <h2 className="font-headline text-base font-bold text-light-on-surface">
-                  Export Class Grades to Massar Format
+                <h2 className="font-headline text-base font-bold text-ink">
+                  Export Class Grades to Massar Format{selectedYearLabel ? ` (${selectedYearLabel})` : ""}
                 </h2>
-                <p className="text-xs text-light-on-surface-variant mt-0.5">
+                <p className="text-xs text-muted mt-0.5">
                   Generates an official Massar-compatible <span className="font-mono">export_notesCC_*.xlsx</span> workbook using{" "}
                   <span className="font-mono">Systems/ExcelSystem/Exporter/exporter.py</span>.
                 </p>
@@ -699,13 +731,13 @@ export default function ImportExportPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
+                  <label className="text-xs font-semibold text-muted">
                     Target Class
                   </label>
                   <select
                     value={exportClassId}
                     onChange={(e) => setExportClassId(Number(e.target.value))}
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                    className="w-full border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
                   >
                     {classes.length === 0 && <option value="">No classes available</option>}
                     {classes.map((c) => (
@@ -717,13 +749,13 @@ export default function ImportExportPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-light-on-surface-variant">
+                  <label className="text-xs font-semibold text-muted">
                     Target Semester
                   </label>
                   <select
                     value={exportSemId}
                     onChange={(e) => setExportSemId(Number(e.target.value))}
-                    className="w-full rounded-2xl border border-light-outline-variant bg-light-surface-container-low px-3.5 py-2.5 text-sm outline-none focus:border-light-primary"
+                    className="w-full border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-ink"
                   >
                     {semesters.length === 0 && <option value="">No semesters</option>}
                     {semesters.map((s) => (
@@ -751,24 +783,24 @@ export default function ImportExportPage() {
               )}
 
               {exportStats && (
-                <div className="grid grid-cols-3 gap-3 rounded-2xl bg-light-surface-container-low p-4 text-center font-mono">
+                <div className="grid grid-cols-3 gap-3 border border-hairline bg-rail p-4 text-center font-mono">
                   <div>
-                    <div className="text-lg font-bold text-light-on-surface">
+                    <div className="text-lg font-bold text-ink">
                       {exportStats.totalActiveStudents}
                     </div>
-                    <div className="text-[10px] text-light-on-surface-variant">Active Students</div>
+                    <div className="text-[10px] text-muted">Active Students</div>
                   </div>
                   <div>
-                    <div className="text-lg font-bold text-light-primary">
+                    <div className="text-lg font-bold text-ink">
                       {Number(exportStats.classAverage ?? 0).toFixed(2)}
                     </div>
-                    <div className="text-[10px] text-light-on-surface-variant">Class Avg /20</div>
+                    <div className="text-[10px] text-muted">Class Avg /20</div>
                   </div>
                   <div>
-                    <div className="text-lg font-bold text-light-on-surface">
+                    <div className="text-lg font-bold text-ink">
                       {Number(exportStats.passRate ?? 0).toFixed(0)}%
                     </div>
-                    <div className="text-[10px] text-light-on-surface-variant">Pass Rate</div>
+                    <div className="text-[10px] text-muted">Pass Rate</div>
                   </div>
                 </div>
               )}
@@ -777,31 +809,31 @@ export default function ImportExportPage() {
                 type="button"
                 onClick={handleExportMassar}
                 disabled={exporting || !exportClassId || !exportSemId}
-                className="inline-flex items-center gap-2 rounded-2xl bg-light-primary px-6 py-3 text-xs font-semibold text-light-on-primary hover:bg-light-primary-container shadow-sm disabled:opacity-40"
+                className="inline-flex items-center gap-2 border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] px-6 py-3 text-xs font-semibold text-[var(--btn-primary-ink)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-40"
               >
                 {exporting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Download className="h-4 w-4" />
+                  <Download className="h-4 w-4" strokeWidth={1.7} />
                 )}
                 {exporting ? "Generating Workbook..." : "Download export_notesCC.xlsx"}
               </button>
             </section>
 
-            <section className="rounded-2xl bg-dark-surface-container-lowest border border-dark-outline-variant/60 p-6 text-dark-on-surface space-y-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-dark-primary">
+            <section className="border border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] p-6 text-[var(--btn-primary-ink)] space-y-4">
+              <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
                 Massar Template Spec
               </span>
               <h3 className="font-headline text-base font-bold">
                 Matches export_notesCC_*.xlsx
               </h3>
-              <ul className="space-y-2 text-xs text-dark-on-surface-variant font-mono">
-                <li>• Sheet 1: <span className="text-dark-on-surface">NotesCC</span> (RTL layout)</li>
-                <li>• Sheet 2: <span className="text-dark-on-surface">Data</span> (hidden, مبرر)</li>
-                <li>• Markers: <span className="text-dark-primary">#1# #2# #4# #100#</span></li>
+              <ul className="space-y-2 text-xs opacity-85 font-mono">
+                <li>• Sheet 1: <span className="font-semibold">NotesCC</span> (RTL layout)</li>
+                <li>• Sheet 2: <span className="font-semibold">Data</span> (hidden, مبرر)</li>
+                <li>• Markers: <span className="font-semibold">#1# #2# #4# #100#</span></li>
                 <li>• Columns G/I/K: Exam 1, Exam 2, IA</li>
                 <li>• Column M: Teacher Remarks</li>
-                <li>• Format: <span className="text-dark-on-surface">0.00</span> + validation [0..20]</li>
+                <li>• Format: <span className="font-semibold">0.00</span> + validation [0..20]</li>
                 <li>• Ungraded cells remain blank</li>
               </ul>
             </section>

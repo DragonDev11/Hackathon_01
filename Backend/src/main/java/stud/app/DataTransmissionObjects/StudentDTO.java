@@ -23,4 +23,6 @@ public class StudentDTO {
     private boolean archived;
     private Long classId;
     private String className;
+    private Long schoolYearId;
+    private String schoolYearLabel;
 }

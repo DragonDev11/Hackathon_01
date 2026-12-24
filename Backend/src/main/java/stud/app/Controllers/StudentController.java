@@ -17,11 +17,12 @@ public class StudentController {
 
     @GetMapping
     public List<StudentDTO> list(
+        @RequestParam(required = false) Long schoolYearId,
         @RequestParam(required = false) Long classId,
         @RequestParam(defaultValue = "false") boolean includeArchived,
         @RequestParam(required = false) String search
     ) {
-        return studentService.listStudents(classId, includeArchived, search);
+        return studentService.listStudents(schoolYearId, classId, includeArchived, search);
     }
 
     @GetMapping("/{id}")

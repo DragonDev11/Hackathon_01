@@ -43,8 +43,11 @@ public class AuthController {
     }
 
     @GetMapping("/profile")
-    public ProfessorProfileDTO getProfile(@RequestParam(required = false) Long professorId) {
-        return authService.getProfile(professorId);
+    public ProfessorProfileDTO getProfile(
+        @RequestParam(required = false) Long professorId,
+        @RequestParam(required = false) Long schoolYearId
+    ) {
+        return authService.getProfile(professorId, schoolYearId);
     }
 
     @PutMapping("/professors/{professorId}/profile")

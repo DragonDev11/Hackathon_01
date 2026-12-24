@@ -35,7 +35,7 @@ class GeminiAiServiceTest {
         m.setAccessible(true);
         String prompt = (String) m.invoke(service, "SNAPSHOT_MARKER_322", cls, sem, st, "DARIJA", "Encouraging");
 
-        assertTrue(prompt.contains("MassarAI"));
+        assertTrue(prompt.contains("NoqtaAI"));
         assertTrue(prompt.contains("SNAPSHOT_MARKER_322"));
         assertTrue(prompt.contains("3APIC-1"));
         assertTrue(prompt.contains("M123456789"));

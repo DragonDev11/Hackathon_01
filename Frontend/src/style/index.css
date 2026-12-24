@@ -3,8 +3,8 @@
 @import "../styles/tokens.css";
 
 @theme {
-  /* Map all semantic Tailwind color tokens to our strict 4-role CSS variables
-     so both Light and Dark modes stay perfectly cohesive everywhere. */
+  /* Map all semantic Tailwind color tokens to strict monochrome CSS variables
+     (pure black, pure white, neutral grayscale) in both Light and Dark modes. */
   --color-dark-primary-container: var(--bg-subtle);
   --color-dark-on-primary: var(--btn-primary-ink);
   --color-dark-on-primary-container: var(--ink-primary);

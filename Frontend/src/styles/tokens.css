@@ -1,59 +1,58 @@
 /* ==========================================================================
-   Noqta — Sharp Ledger Design Tokens (Light default + Dark mode)
-   Strict rules: border-radius: 0px everywhere, zero glow/shadow/blur,
-   strict 4-role cohesive palette.
+   Noqta — Strict Monochrome Design Tokens (Light default + Dark mode)
+   Rules: pure black (#000000), pure white (#FFFFFF), neutral grayscale only
+   (hue = 0, saturation = 0). border-radius: 0px everywhere, zero glow/shadow.
    ========================================================================== */
 
 :root,
 [data-theme="light"] {
-  /* 4-Role Core Palette (Light Mode — matches image_light.jpg) */
-  --bg-canvas: #f4f6f7;
+  --bg-canvas: #f5f5f5;
   --bg-surface: #ffffff;
-  --bg-rail: #f8f9fa;
-  --bg-subtle: #eef1f3;
-  --ink-primary: #111827;
-  --ink-muted: #4b5563;
-  --border-hairline: #cbd5e1;
-  --border-strong: #1f2937;
-  --accent: #0d9488;
+  --bg-rail: #f5f5f5;
+  --bg-subtle: #e5e5e5;
+  --ink-primary: #000000;
+  --ink-muted: #525252;
+  --border-hairline: #e5e5e5;
+  --border-strong: #000000;
+  --accent: #000000;
   --accent-ink: #ffffff;
-  --accent-hover: #0f766e;
+  --accent-hover: #171717;
 
-  /* Inverted button / active toggle */
-  --btn-primary-bg: #111827;
+  /* Primary solid CTA button */
+  --btn-primary-bg: #000000;
   --btn-primary-ink: #ffffff;
-  --btn-primary-hover: #1f2937;
+  --btn-primary-hover: #171717;
 
-  /* Error text strictly hairline/ink-driven (no pastel glow) */
-  --ink-danger: #991b1b;
+  /* Semantic alert states strictly monochrome (border/ink emphasis only) */
+  --ink-danger: #000000;
   --bg-danger: #ffffff;
-  --border-danger: #991b1b;
+  --border-danger: #000000;
 
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  /* 4-Role Core Palette (Dark Mode) */
-  --bg-canvas: #0e1318;
-  --bg-surface: #151c23;
-  --bg-rail: #11171d;
-  --bg-subtle: #1c252f;
-  --ink-primary: #eef2f6;
-  --ink-muted: #94a3b8;
-  --border-hairline: #2a3644;
-  --border-strong: #475569;
-  --accent: #eef2f6;
-  --accent-ink: #0a0f14;
-  --accent-hover: #94a3b8;
+  --bg-canvas: #000000;
+  --bg-surface: #171717;
+  --bg-rail: #000000;
+  --bg-subtle: #262626;
+  --ink-primary: #ffffff;
+  --ink-muted: #a3a3a3;
+  --border-hairline: #404040;
+  --border-strong: #ffffff;
+  --accent: #ffffff;
+  --accent-ink: #000000;
+  --accent-hover: #e5e5e5;
 
-  /* Primary CTA uses accent in dark mode per TASK.md */
-  --btn-primary-bg: #eef2f6;
-  --btn-primary-ink: #0a0f14;
-  --btn-primary-hover: #94a3b8;
+  /* Primary solid CTA button inverted in dark mode */
+  --btn-primary-bg: #ffffff;
+  --btn-primary-ink: #000000;
+  --btn-primary-hover: #e5e5e5;
 
-  --ink-danger: #f87171;
-  --bg-danger: #151c23;
-  --border-danger: #f87171;
+  /* Semantic alert states strictly monochrome */
+  --ink-danger: #ffffff;
+  --bg-danger: #171717;
+  --border-danger: #ffffff;
 
   color-scheme: dark;
 }
@@ -69,6 +68,11 @@
   backdrop-filter: none !important;
 }
 
+::selection {
+  background: var(--ink-primary);
+  color: var(--bg-surface);
+}
+
 html,
 body {
   background-color: var(--bg-canvas);
@@ -82,7 +86,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Clean scrollbars */
+/* Clean monochrome scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -135,7 +139,7 @@ body {
   background: var(--bg-surface);
 }
 
-/* Sharp square checkbox */
+/* Sharp square monochrome checkbox */
 input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
@@ -143,6 +147,7 @@ input[type="checkbox"] {
   height: 14px;
   border: 1px solid var(--border-strong);
   background-color: var(--bg-surface);
+  accent-color: var(--ink-primary);
   display: inline-grid;
   place-content: center;
   cursor: pointer;
@@ -154,7 +159,7 @@ input[type="checkbox"]::before {
   width: 8px;
   height: 8px;
   transform: scale(0);
-  background-color: var(--accent);
+  background-color: var(--ink-primary);
 }
 
 input[type="checkbox"]:checked {
@@ -165,13 +170,30 @@ input[type="checkbox"]:checked::before {
   transform: scale(1);
 }
 
-/* Sharp flat range sliders */
+/* Sharp flat monochrome range sliders (black track & thumb, no colored fill) */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
-  background: var(--border-hairline);
+  height: 2px;
+  background: var(--ink-primary);
+  accent-color: var(--ink-primary);
   outline: none;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--ink-primary);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 2px;
+  background: var(--ink-primary);
+}
+
+input[type="range"]::-moz-range-progress {
+  height: 2px;
+  background: var(--ink-primary);
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -179,6 +201,7 @@ input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   width: 12px;
   height: 16px;
+  margin-top: -7px;
   background: var(--ink-primary);
   border: 1px solid var(--bg-surface);
   cursor: pointer;
@@ -193,15 +216,11 @@ input[type="range"]::-moz-range-thumb {
   cursor: pointer;
 }
 
-/* Disable legacy ambient/glow utilities cleanly */
+/* Subtle monochrome grid background helper */
 .bg-geometric-grid {
   background-image:
     linear-gradient(to right, var(--border-hairline) 1px, transparent 1px),
     linear-gradient(to bottom, var(--border-hairline) 1px, transparent 1px);
   background-size: 40px 40px;
-  opacity: 0.25;
-}
-
-.bg-emerald-ambient {
-  background: none !important;
+  opacity: 0.35;
 }

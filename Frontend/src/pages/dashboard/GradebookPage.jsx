@@ -43,6 +43,8 @@ export default function GradebookPage() {
   const setHeaderActions = outlet.setHeaderActions;
 
   const {
+    selectedYearId,
+    selectedYearLabel,
     selectedClassId,
     selectedClass,
     selectedSemesterId,
@@ -63,8 +65,8 @@ export default function GradebookPage() {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
 
-  // Scoped draft map: key = `${classId}:${semesterId}` -> { [`${studentId}:${assessmentId}`]: { value, absent, maxScore } }
-  const scopeKey = `${selectedClassId || "none"}:${selectedSemesterId || "none"}`;
+  // Scoped draft map: key = `${yearId}:${classId}:${semesterId}` -> { [`${studentId}:${assessmentId}`]: { value, absent, maxScore } }
+  const scopeKey = `${selectedYearId || "none"}:${selectedClassId || "none"}:${selectedSemesterId || "none"}`;
   const [allDrafts, setAllDrafts] = useState({});
   const drafts = useMemo(() => allDrafts[scopeKey] || {}, [allDrafts, scopeKey]);
   const [saving, setSaving] = useState(false);
@@ -141,6 +143,7 @@ export default function GradebookPage() {
       const filename = await api.downloadExportExcel(
         selectedClassId,
         selectedSemesterId,
+        selectedYearId,
       );
       notify(`Exported Massar workbook: ${filename}`);
     } catch (err) {
@@ -148,7 +151,7 @@ export default function GradebookPage() {
     } finally {
       setExporting(false);
     }
-  }, [selectedClassId, selectedSemesterId, notify]);
+  }, [selectedClassId, selectedSemesterId, selectedYearId, notify]);
 
   const handleSaveGrades = useCallback(async () => {
     if (dirtyCount === 0) return;
@@ -224,13 +227,13 @@ export default function GradebookPage() {
     if (!setHeaderActions) return;
     setHeaderActions(
       <div className="flex items-center gap-2">
-        <Link
+        {/* <Link
           to="/semesters"
           className="hidden md:inline-flex items-center gap-1.5 border border-border-strong bg-surface px-3.5 py-2 text-[12px] font-semibold text-ink hover:bg-subtle transition-colors"
         >
           <Settings className="h-3.5 w-3.5" strokeWidth={1.7} />
           Semesters
-        </Link>
+        </Link>*/}
         <button
           type="button"
           onClick={handleExportXlsx}
@@ -321,6 +324,7 @@ export default function GradebookPage() {
         birthPlace: form.birthPlace.trim() || null,
         archived: editingStudent ? Boolean(editingStudent.archived) : false,
         classId: selectedClassId,
+        schoolYearId: selectedYearId,
       };
       if (editingStudent) {
         await updateStudent(editingStudent.id, payload);
@@ -389,7 +393,10 @@ export default function GradebookPage() {
             No Class Selected
           </h2>
           <p className="text-xs text-muted">
-            Import a Massar <span className="font-mono">ListEleve*.xlsx</span> workbook or create a class in Profile settings to start entering grades.
+            {selectedYearLabel
+              ? `No classes found for school year ${selectedYearLabel}. Import a Massar `
+              : "Import a Massar "}
+            <span className="font-mono">ListEleve*.xlsx</span> workbook or create a class in Profile settings to start entering grades.
           </p>
           <div className="flex justify-center gap-2">
             <Link
@@ -438,7 +445,7 @@ export default function GradebookPage() {
           <button
             type="button"
             onClick={() => toggleCellAbsent(studentId, assessmentId, maxScore)}
-            className="w-full py-1.5 font-mono text-[11px] font-medium text-ink hover:text-accent transition-colors"
+            className="w-full py-1.5 font-mono text-[11px] font-medium text-ink hover:underline transition-colors"
             title="Click to clear ABS"
           >
             ABS
@@ -456,7 +463,7 @@ export default function GradebookPage() {
                 updateCell(studentId, assessmentId, e.target.value, maxScore, false)
               }
               className={`ledger-number-input w-14 py-1 text-center text-[12px] font-mono tabular-nums ${
-                dirty ? "font-bold text-accent" : "text-ink"
+                dirty ? "font-bold text-ink underline" : "text-ink"
               }`}
             />
             <button
@@ -479,13 +486,13 @@ export default function GradebookPage() {
       <div className="mx-auto max-w-full space-y-4">
         {toast && (
           <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 border border-border-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink">
-            <CheckCircle2 className="h-3.5 w-3.5 text-accent" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-ink" />
             {toast.msg}
           </div>
         )}
 
         {errorBanner && (
-          <div className="border border-[var(--border-danger)] bg-surface px-4 py-2.5 text-xs font-semibold text-[var(--ink-danger)] flex items-center justify-between gap-3">
+          <div className="border border-border-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               {errorBanner}
@@ -573,7 +580,7 @@ export default function GradebookPage() {
                 .map((a) => `${a.activityTypeName}: ${a.weight}%`)
                 .join(" · ")}
             </div>
-            <div className="font-semibold text-accent">
+            <div className="font-semibold text-ink underline underline-offset-2">
               TOTAL = clamp(ExamsAgg × {selectedSemester?.examsWeight ?? 50}% +
               IAT × {selectedSemester?.activitiesWeight ?? 50}%, 0, 20)
             </div>
@@ -582,9 +589,9 @@ export default function GradebookPage() {
 
         {/* Unsaved Draft Action Bar */}
         {dirtyCount > 0 && (
-          <div className="sticky top-[84px] z-20 border border-border-strong border-l-[3px] border-l-accent bg-surface px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="sticky top-[84px] z-20 border border-border-strong border-l-[3px] border-l-ink bg-surface px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-ink">
-              <span className="font-mono tabular-nums text-accent">{dirtyCount}</span>{" "}
+              <span className="font-mono tabular-nums font-bold text-ink underline">{dirtyCount}</span>{" "}
               unsaved cell edit{dirtyCount !== 1 ? "s" : ""} — save to persist &amp; recalculate totals.
             </span>
             <div className="flex items-center gap-2">
@@ -619,7 +626,7 @@ export default function GradebookPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search student or Massar ID..."
-                className="w-full border border-border-strong bg-surface pl-8 pr-3 py-1.5 text-[12px] text-ink placeholder:text-muted focus:border-accent outline-none"
+                className="w-full border border-border-strong bg-surface pl-8 pr-3 py-1.5 text-[12px] text-ink placeholder:text-muted focus:outline-none focus:border-ink"
               />
             </div>
             <label className="inline-flex items-center gap-2 text-[12px] font-medium text-ink cursor-pointer select-none">
@@ -673,7 +680,7 @@ export default function GradebookPage() {
                     <th
                       key={`grp-ex-${exam.id}`}
                       colSpan={colSpan}
-                      className="border border-hairline border-b-[2px] border-b-accent px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
+                      className="border border-hairline border-b-[2px] border-b-ink px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
                     >
                       {exam.title || `Exam ${exam.number}`} ({Number(exam.weight).toFixed(0)}%)
                     </th>
@@ -683,7 +690,7 @@ export default function GradebookPage() {
                 {activities.length > 0 && (
                   <th
                     colSpan={activities.length}
-                    className="border border-hairline border-b-[2px] border-b-accent px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
+                    className="border border-hairline border-b-[2px] border-b-ink px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
                   >
                     Integrated Activities ({Number(selectedSemester?.activitiesWeight ?? 50).toFixed(0)}%)
                   </th>
@@ -786,7 +793,7 @@ export default function GradebookPage() {
                             <Link
                               to={`/students/${s.id}`}
                               dir="auto"
-                              className="block truncate text-[13px] font-semibold text-ink hover:text-accent transition-colors leading-snug"
+                              className="block truncate text-[13px] font-semibold text-ink hover:underline transition-colors leading-snug"
                             >
                               {s.familyName} {s.name}
                             </Link>
@@ -839,8 +846,8 @@ export default function GradebookPage() {
                               onClick={() => handleDeleteClick(s.id)}
                               className={`p-1 font-mono text-[9px] font-bold ${
                                 confirmDeleteId === s.id
-                                  ? "border border-[var(--border-danger)] text-[var(--ink-danger)] px-1"
-                                  : "text-muted hover:text-[var(--ink-danger)]"
+                                  ? "border border-border-strong bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)] px-1"
+                                  : "text-muted hover:text-ink"
                               }`}
                               title="Delete student"
                             >
@@ -879,10 +886,10 @@ export default function GradebookPage() {
                         renderScoreCell(s.id, act.id, act.maxScore),
                       )}
 
-                      {/* Computed Semester Total /20 (accent color, no pill fill) */}
+                      {/* Computed Semester Total /20 (bold monochrome ink, no pill fill) */}
                       <td
                         className={`border border-hairline px-3 py-2 text-center font-mono tabular-nums text-[12.5px] font-bold ${
-                          showAccentTotal ? "text-accent" : "text-ink"
+                          showAccentTotal ? "text-ink" : "text-muted"
                         }`}
                       >
                         {fmtNum(res?.gpa)}
@@ -923,7 +930,7 @@ export default function GradebookPage() {
             </div>
 
             {formError && (
-              <div className="border border-[var(--border-danger)] px-3 py-2 text-xs font-semibold text-[var(--ink-danger)]">
+              <div className="border border-border-strong border-l-[3px] border-l-ink bg-rail px-3 py-2 text-xs font-semibold text-ink">
                 {formError}
               </div>
             )}
@@ -941,7 +948,7 @@ export default function GradebookPage() {
                     setForm({ ...form, massarCode: e.target.value.toUpperCase() })
                   }
                   placeholder="M134092811"
-                  className="w-full border border-border-strong bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-accent"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-ink"
                 />
               </div>
               <div className="space-y-1">
@@ -951,7 +958,7 @@ export default function GradebookPage() {
                 <select
                   value={form.gender}
                   onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-ink"
                 >
                   <option value="MALE">Male</option>
                   <option value="FEMALE">Female</option>
@@ -969,7 +976,7 @@ export default function GradebookPage() {
                     setForm({ ...form, familyName: e.target.value })
                   }
                   placeholder="El Amrani"
-                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-ink"
                 />
               </div>
               <div className="space-y-1">
@@ -982,7 +989,7 @@ export default function GradebookPage() {
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="Youssef"
-                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-ink"
                 />
               </div>
               <div className="space-y-1">
@@ -995,7 +1002,7 @@ export default function GradebookPage() {
                   onChange={(e) =>
                     setForm({ ...form, birthDate: e.target.value })
                   }
-                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-ink"
                 />
               </div>
               <div className="space-y-1">
@@ -1009,7 +1016,7 @@ export default function GradebookPage() {
                     setForm({ ...form, birthPlace: e.target.value })
                   }
                   placeholder="Casablanca"
-                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                  className="w-full border border-border-strong bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-ink"
                 />
               </div>
             </div>

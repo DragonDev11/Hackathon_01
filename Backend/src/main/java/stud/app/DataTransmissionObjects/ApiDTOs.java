@@ -22,6 +22,8 @@ public final class ApiDTOs {
         private String level;
         private Long schoolId;
         private String schoolName;
+        private Long schoolYearId;
+        private String schoolYearLabel;
         private int studentCount;
     }
 
