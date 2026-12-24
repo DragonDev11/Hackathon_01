@@ -1,0 +1,211 @@
+/* ==========================================================================
+   Noqta Landing Page — Mechanical Ledger Motion & Inverted Band Tokens
+   Strictly monochrome (hue = 0), zero radius, zero glow, zero bounce.
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  --ease-ledger: cubic-bezier(0.22, 1, 0.36, 1);
+  --inv-bg: #000000;
+  --inv-surface: #141414;
+  --inv-ink: #ffffff;
+  --inv-muted: #a3a3a3;
+  --inv-hairline: #333333;
+  --inv-strong: #ffffff;
+  --inv-btn-bg: #ffffff;
+  --inv-btn-ink: #000000;
+  --inv-btn-hover: #e5e5e5;
+}
+
+[data-theme="dark"] {
+  --ease-ledger: cubic-bezier(0.22, 1, 0.36, 1);
+  --inv-bg: #ffffff;
+  --inv-surface: #f5f5f5;
+  --inv-ink: #000000;
+  --inv-muted: #525252;
+  --inv-hairline: #d4d4d4;
+  --inv-strong: #000000;
+  --inv-btn-bg: #000000;
+  --inv-btn-ink: #ffffff;
+  --inv-btn-hover: #171717;
+}
+
+@keyframes ledgerLineDrawX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ledgerLineDrawY {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ledgerRevealUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Hairline border draw on mount */
+.ledger-draw-x {
+  transform-origin: left center;
+  animation: ledgerLineDrawX 520ms var(--ease-ledger) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+.ledger-draw-y {
+  transform-origin: top center;
+  animation: ledgerLineDrawY 520ms var(--ease-ledger) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+/* Hero immediate staggered reveal */
+.ledger-enter {
+  opacity: 0;
+  transform: translateY(10px);
+  animation: ledgerRevealUp 420ms var(--ease-ledger) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+/* Scroll-triggered reveal controlled by IntersectionObserver */
+.ledger-scroll {
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity 420ms var(--ease-ledger) var(--delay, 0ms),
+    transform 420ms var(--ease-ledger) var(--delay, 0ms);
+}
+
+.ledger-scroll[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Scroll-triggered hairline draw */
+.ledger-scroll-line {
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 560ms var(--ease-ledger) var(--delay, 0ms);
+}
+
+.ledger-scroll-line[data-visible="true"] {
+  transform: scaleX(1);
+}
+
+/* Mechanical arrow nudge inside buttons/links */
+.ledger-btn .ledger-arrow {
+  transition: transform 160ms var(--ease-ledger);
+}
+
+.ledger-btn:hover .ledger-arrow,
+.ledger-btn:focus-visible .ledger-arrow {
+  transform: translateX(3px);
+}
+
+/* Interactive ledger preview row outline snap */
+.ledger-row {
+  position: relative;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  transition:
+    background-color 120ms var(--ease-ledger),
+    outline-color 120ms var(--ease-ledger);
+}
+
+.ledger-row:hover,
+.ledger-row:focus-visible,
+.ledger-row[data-active="true"] {
+  background-color: var(--bg-rail);
+  outline-color: var(--border-strong);
+  z-index: 1;
+}
+
+.ledger-row:hover .ledger-et-cell,
+.ledger-row:focus-visible .ledger-et-cell,
+.ledger-row[data-active="true"] .ledger-et-cell {
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+}
+
+.ledger-et-cell {
+  transition:
+    background-color 120ms var(--ease-ledger),
+    color 120ms var(--ease-ledger);
+}
+
+/* Mechanical color inversion for inverted download band CTAs */
+.inv-btn-primary {
+  background-color: var(--inv-btn-bg);
+  color: var(--inv-btn-ink);
+  border-color: var(--inv-btn-bg);
+  transition:
+    background-color 140ms var(--ease-ledger),
+    color 140ms var(--ease-ledger),
+    border-color 140ms var(--ease-ledger);
+}
+
+.inv-btn-primary:hover,
+.inv-btn-primary:focus-visible {
+  background-color: var(--inv-bg);
+  color: var(--inv-ink);
+  border-color: var(--inv-strong);
+}
+
+.inv-btn-outline {
+  background-color: transparent;
+  color: var(--inv-ink);
+  border-color: var(--inv-strong);
+  transition:
+    background-color 140ms var(--ease-ledger),
+    color 140ms var(--ease-ledger),
+    border-color 140ms var(--ease-ledger);
+}
+
+.inv-btn-outline:hover,
+.inv-btn-outline:focus-visible {
+  background-color: var(--inv-btn-bg);
+  color: var(--inv-btn-ink);
+  border-color: var(--inv-btn-bg);
+}
+
+/* Respect reduced motion strictly */
+@media (prefers-reduced-motion: reduce) {
+  .ledger-draw-x,
+  .ledger-draw-y,
+  .ledger-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .ledger-scroll,
+  .ledger-scroll-line {
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .ledger-btn .ledger-arrow,
+  .ledger-row,
+  .ledger-et-cell {
+    transition: none !important;
+  }
+
+  .ledger-btn:hover .ledger-arrow,
+  .ledger-btn:focus-visible .ledger-arrow {
+    transform: none !important;
+  }
+}
