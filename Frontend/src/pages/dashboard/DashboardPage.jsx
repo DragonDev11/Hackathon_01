@@ -19,22 +19,22 @@ import { useClassData } from "../../context/ClassDataContext";
 
 const TIERS = [
   {
-    id: "fourteenPlus",
-    label: "14 – 20 (Distinction)",
+    id: "eighteenPlus",
+    label: "19 – 20 (Distinction)",
     color: "bg-ink",
-    match: (gpa) => gpa >= 14,
+    match: (gpa) => gpa >= 19,
   },
   {
-    id: "twelveTo14",
-    label: "12 – 13.99 (Good)",
+    id: "fourteenTo18",
+    label: "14 – 18.99 (Good)",
     color: "bg-muted",
-    match: (gpa) => gpa >= 12 && gpa < 14,
+    match: (gpa) => gpa >= 14 && gpa < 19,
   },
   {
-    id: "tenTo12",
-    label: "10 – 11.99 (Pass)",
+    id: "tenTo14",
+    label: "10 – 13.99 (Pass)",
     color: "bg-[var(--border-hairline)] border border-border-strong",
-    match: (gpa) => gpa >= 10 && gpa < 12,
+    match: (gpa) => gpa >= 10 && gpa < 14,
   },
   {
     id: "below10",
@@ -88,12 +88,12 @@ export default function DashboardPage() {
   const passingGrade = Number(gradingConfig?.passingGrade ?? 10);
 
   const distribution = useMemo(() => {
-    const d = { below10: 0, tenTo12: 0, twelveTo14: 0, fourteenPlus: 0 };
+    const d = { below10: 0, tenTo14: 0, fourteenTo18: 0, eighteenPlus: 0 };
     for (const r of rankings) {
       const gpa = Number(r.gpa ?? 0);
-      if (gpa >= 14) d.fourteenPlus++;
-      else if (gpa >= 12) d.twelveTo14++;
-      else if (gpa >= 10) d.tenTo12++;
+      if (gpa >= 18) d.eighteenPlus++;
+      else if (gpa >= 14) d.fourteenTo18++;
+      else if (gpa >= 10) d.tenTo14++;
       else d.below10++;
     }
     return d;
@@ -637,14 +637,14 @@ export default function DashboardPage() {
                         <td className="px-4 py-3 text-right">
                           <span
                             className={`inline-block border px-2.5 py-0.5 text-[11px] font-semibold ${
-                              gpa >= 14
+                              gpa >= 19
                                 ? "border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-ink)]"
                                 : s.passed
                                   ? "border-border-strong bg-rail text-ink"
                                   : "border-border-strong bg-surface text-ink"
                             }`}
                           >
-                            {gpa >= 14
+                            {gpa >= 19
                               ? "Distinction"
                               : s.passed
                                 ? "Passing"

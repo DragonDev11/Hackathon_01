@@ -216,13 +216,20 @@ public class ExcelIntegrationService {
         );
     }
 
+    public record ExcelExportResult(byte[] content, String filename) {}
+
     @Transactional(readOnly = true)
     public byte[] exportClassNotesCC(Long classId, Long semesterId) {
-        return exportClassNotesCC(classId, semesterId, null);
+        return exportClassNotesCCWithFilename(classId, semesterId, null).content();
     }
 
     @Transactional(readOnly = true)
     public byte[] exportClassNotesCC(Long classId, Long semesterId, Long schoolYearId) {
+        return exportClassNotesCCWithFilename(classId, semesterId, schoolYearId).content();
+    }
+
+    @Transactional(readOnly = true)
+    public ExcelExportResult exportClassNotesCCWithFilename(Long classId, Long semesterId, Long schoolYearId) {
         ClassEntity classEntity = classRepo.findById(classId)
             .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + classId));
         Semester semester = semesterRepo.findById(semesterId)
@@ -236,7 +243,12 @@ public class ExcelIntegrationService {
         }
 
         School school = classEntity.getSchool();
-        SchoolYear year = semester.getSchoolYear();
+        SchoolYear year = semester.getSchoolYear() != null ? semester.getSchoolYear() : classEntity.getSchoolYear();
+        String yearTag = year != null ? year.getStartYear() + "-" + year.getEndYear() + "_" : "";
+        String safeClassName = classEntity.getName() != null
+            ? classEntity.getName().replaceAll("[^a-zA-Z0-9_-]", "_")
+            : "class_" + classId;
+        String filename = "export_notesCC_" + yearTag + safeClassName + "_S" + semester.getNumber() + ".xlsx";
         Professor prof = professorRepo.findAll().stream().findFirst().orElse(null);
 
         Map<String, Object> metadata = new LinkedHashMap<>();
@@ -341,7 +353,7 @@ public class ExcelIntegrationService {
                 "--output", tempXlsx.toString()
             ));
 
-            return Files.readAllBytes(tempXlsx);
+            return new ExcelExportResult(Files.readAllBytes(tempXlsx), filename);
         } catch (IOException ex) {
             throw new BadRequestException("Failed to export Massar Excel document: " + ex.getMessage());
         } finally {

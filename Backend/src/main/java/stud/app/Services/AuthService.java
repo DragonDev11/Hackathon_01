@@ -54,6 +54,9 @@ public class AuthService {
         if (professorRepo.existsByUsernameIgnoreCase(req.getUsername().trim())) {
             throw new ConflictException("Username already exists: " + req.getUsername());
         }
+        if (!professorRepo.findAll().isEmpty()) {
+            throw new ConflictException("A user already exists for this database.");
+        }
 
         String hashedPassword = PasswordUtil.hash(req.getPassword());
         Subject subject = resolveOrCreateSubject(req.getSubjectName());

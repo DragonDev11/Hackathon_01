@@ -376,7 +376,7 @@ export default function GradebookPage() {
       if (!includeArchived && s.archived) return false;
       const res = resultMap[s.id];
       if (filterMode === "at-risk" && (!res || res.passed)) return false;
-      if (filterMode === "honor" && (!res || Number(res.gpa) < 14)) return false;
+      if (filterMode === "honor" && (!res || Number(res.gpa) < 19)) return false;
       if (!q) return true;
       const full = `${s.familyName} ${s.name}`.toLowerCase();
       return (
@@ -421,7 +421,7 @@ export default function GradebookPage() {
     (s) => includeArchived || !s.archived,
   ).length;
   const honorCount = (statistics?.rankings || []).filter(
-    (r) => Number(r.gpa) >= 14,
+    (r) => Number(r.gpa) >= 19,
   ).length;
   const totalExamColumns = exams.reduce(
     (acc, ex) => acc + Math.max(ex.subExams?.length || 1, 1) + 1,
@@ -643,7 +643,7 @@ export default function GradebookPage() {
             {[
               { id: "all", label: `ALL (${activeTotalCount})` },
               { id: "at-risk", label: `AT-RISK (${statistics?.failedCount ?? 0})` },
-              { id: "honor", label: `≥ 14 (${honorCount})` },
+              { id: "honor", label: `≥ 19 (${honorCount})` },
             ].map((btn) => (
               <button
                 key={btn.id}
